@@ -2,8 +2,10 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:orientation="vertical"
     android:padding="15dp"
-    android:layout_width="500dp"
+    android:layout_width="wrap_content"
     android:layout_height="wrap_content"
+    android:minWidth="320dp"
+    android:maxWidth="500dp"
     android:background="@color/qcl_dialog_night_bg">
     
     <TextView
@@ -18,7 +20,9 @@
     <androidx.recyclerview.widget.RecyclerView
         android:layout_marginTop="10dp"
         android:layout_width="match_parent"
-        android:layout_height="360dp"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:minHeight="200dp"
         android:id="@+id/download_task_list"/>
     
     <LinearLayout
@@ -31,7 +35,7 @@
             android:singleLine="true"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_gravity="center"
+            android:layout_gravity="center_vertical"
             android:textColor="@color/colorPureBlack"
             android:textSize="@dimen/text_size_middle"
             android:id="@+id/download_speed_text"/>
@@ -41,11 +45,25 @@
             android:layout_height="0dp"
             android:layout_weight="1"/>
 
+        <!-- ★★★ 1.6.6：修「取消」按钮文字溢出/换行。
+             原写法 `layout_width="50dp" layout_height="32dp"` 是硬编码尺寸：
+               · 中文「取消」在部分字体 + 大字号下超过 50dp → 文字被截或换行顶破按钮；
+               · 系统字体放大（无障碍设置）后更明显。
+             改成 wrap_content + 最小宽高 + 内边距：
+               · 宽度跟着文字走，多语言（英文 Cancel 更长）也不会挤；
+               · minWidth/minHeight 保证可点面积符合 Android 无障碍建议（48dp 触控区，
+                 这里给 64x36 兼顾视觉与可点）。 -->
         <Button
             android:singleLine="true"
             android:textAllCaps="false"
-            android:layout_width="50dp"
-            android:layout_height="32dp"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="64dp"
+            android:minHeight="36dp"
+            android:paddingLeft="14dp"
+            android:paddingRight="14dp"
+            android:paddingTop="0dp"
+            android:paddingBottom="0dp"
             android:gravity="center"
             android:text="@string/dialog_install_game_exit"
             android:textSize="@dimen/text_size_middle"

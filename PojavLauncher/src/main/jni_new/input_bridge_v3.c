@@ -89,21 +89,47 @@ jint JNI_OnLoad(JavaVM* vm, void* reserved) {
         //   Pojav 旧桥遗留）。两边保持一致，避免将来某处读结构体那份拿到 NULL。
         pojav_environ->dalvikJavaVMPtr = vm;
         (*vm)->GetEnv(vm, (void**) &dalvikJNIEnvPtr_ANDROID, JNI_VERSION_1_4);
-        bridgeClazz = (*dalvikJNIEnvPtr_ANDROID)->NewGlobalRef(dalvikJNIEnvPtr_ANDROID,(*dalvikJNIEnvPtr_ANDROID) ->FindClass(dalvikJNIEnvPtr_ANDROID,"org/lwjgl/glfw/CallbackBridge"));
-        assert(bridgeClazz != NULL);
-        pojav_environ->bridgeClazz = bridgeClazz;
-        pojav_environ->method_notifyLauncher = (*dalvikJNIEnvPtr_ANDROID)->GetStaticMethodID(
-                dalvikJNIEnvPtr_ANDROID, bridgeClazz, "notifyLauncher", "(I[I)Z");
-        // ★ 1.4.3：抓取状态**主动推送**通道（照 FCL 的 onGrabStateChanged）。
-        //   原实现只有 nativeIsGrabbing() 供 Java 侧轮询，而 Java 侧 isGrabbing() 带 250ms 缓存
-        //   → 关菜单后 gameCursorMode 要 137~203ms 才翻到 1，这期间的滑动被当成绝对光标移动
-        //   → 视角一次性猛偏（实测：同样 20px 微滑，点按钮路径画面差 50.35，ESC 键路径 0.01）。
-        //   字段 method_onGrabStateChanged 早就声明在 environ.h:51，只是一直没接线。
-        pojav_environ->method_onGrabStateChanged = (*dalvikJNIEnvPtr_ANDROID)->GetStaticMethodID(
-                dalvikJNIEnvPtr_ANDROID, bridgeClazz, "onGrabStateChanged", "(Z)V");
-        if ((*dalvikJNIEnvPtr_ANDROID)->ExceptionCheck(dalvikJNIEnvPtr_ANDROID)) {
-            (*dalvikJNIEnvPtr_ANDROID)->ExceptionClear(dalvikJNIEnvPtr_ANDROID);
+        /* ★ 1.6.6 修复（服务端进程崩溃）：
+         *   :server 进程只跑 Minecraft 服务端，不加载图形栈，
+         *   org/lwjgl/glfw/CallbackBridge 这个类不存在；
+         *   旧代码 assert(bridgeClazz != NULL) 在此直接 abort ——
+         *   表现是「点启动后进程静默消失，没有 Java 异常、没有日志」。
+         *
+         *   现在：找不到类就进入「无图形桥接模式」，清掉挂起异常后跳过
+         *   整段 CallbackBridge 解析并正常返回。游戏进程里这个类必然存在，
+         *   走的还是原来那条路，行为不变。
+         */
+        if (dalvikJNIEnvPtr_ANDROID != NULL) {
+            jclass localBridge = (*dalvikJNIEnvPtr_ANDROID)->FindClass(
+                    dalvikJNIEnvPtr_ANDROID, "org/lwjgl/glfw/CallbackBridge");
+            if (localBridge != NULL) {
+                bridgeClazz = (*dalvikJNIEnvPtr_ANDROID)->NewGlobalRef(
+                        dalvikJNIEnvPtr_ANDROID, localBridge);
+            } else {
+                if ((*dalvikJNIEnvPtr_ANDROID)->ExceptionCheck(dalvikJNIEnvPtr_ANDROID)) {
+                    (*dalvikJNIEnvPtr_ANDROID)->ExceptionClear(dalvikJNIEnvPtr_ANDROID);
+                }
+                __android_log_print(ANDROID_LOG_INFO, "QCL_DBG",
+                        "JNI_OnLoad: CallbackBridge 不存在（服务端进程），跳过图形桥接初始化");
+            }
         }
+
+        /* ★ 1.6.6 修复（服务端进程崩溃 · 第二步）：
+         *   GetStaticMethodID 会触发 CallbackBridge 的类初始化，
+         *   而它在 :server 进程里初始化就会抛 ExceptionInInitializerError，
+         *   JNI 层拿到挂起异常后 AssertNoPendingException → abort。
+         *
+         *   因此这里**不再解析任何方法 ID**，只缓存 jclass（NewGlobalRef 不触发
+         *   类初始化）。真正的方法查找交给 utils.c 的 ensureNotifyLauncher()，
+         *   它在调用点按需解析，并且带 ExceptionCheck/Clear 保护。
+         *
+         *   游戏进程：CallbackBridge 正常初始化，首次 notifyLauncher 时
+         *   ensureNotifyLauncher 会现场解析出方法 ID，功能与之前完全一致。
+         *   服务端进程：根本不会调用 notifyLauncher，也就永远不会触发初始化。
+         */
+        pojav_environ->bridgeClazz = bridgeClazz;
+        pojav_environ->method_notifyLauncher = NULL;
+        pojav_environ->method_onGrabStateChanged = NULL;
         pojav_environ->isUseStackQueueCall = JNI_FALSE;
     } else if (dalvikJavaVMPtr != vm) {
         runtimeJavaVMPtr = vm;

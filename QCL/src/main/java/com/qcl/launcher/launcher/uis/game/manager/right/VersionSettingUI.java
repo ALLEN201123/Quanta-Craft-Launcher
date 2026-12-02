@@ -440,8 +440,50 @@ SeekBar.OnSeekBarChangeListener {
         if (id == null) return false;
         String s = id.toLowerCase();
         // ★ 1.4.0：补上 indev（in-*）与 pre-classic（pc-*）——与 PojavLauncher.getMcArgs 的注入判定保持一致
-        return s.startsWith("inf") || s.startsWith("in-") || s.startsWith("a") || s.startsWith("b")
-                || s.startsWith("c0.") || s.startsWith("pc-") || s.startsWith("rd") || s.contains("infdev");
+        // ★★★ 1.6.6 修正：判定改成**精确匹配**，不再用 startsWith("a") / startsWith("b")。
+        //
+        //   旧写法的问题：`s.startsWith("a")` 会把任何 a 开头的名字都判成远古版
+        //   （"abc"、"alpha-test"、甚至玩家自己起的 "abc123"），
+        //   startsWith("b") 同理。虽然对官方版本号没造成误判，
+        //   但这是靠「命名恰好不会撞」在兜，属于运气而非正确。
+        //
+        //   口径说明（**远古版 = 1.0 及之前**）：
+        //     快照/预发布体系是 1.0 之后才出现的，1.0 的 rc / pre 属于当时正式流程的一部分，
+        //     社区归类里一直算远古版 —— 所以 1.0-rc1 / 1.0.0-rc2 标「远古版」是正确的，
+        //     b1.9-pre6 同理（Beta 时代的 pre 就是 Beta 的分支）。
+        //
+        //   ✅ Alpha : a + 数字         （a1.0.10 / a1.2.6）
+        //   ✅ Beta  : b + 数字         （b1.7.3 / b1.9-pre6）
+        //   ✅ Classic: c + 数字         （c0.30_01c / c0.0.11a）
+        //   ✅ Indev : in- 前缀
+        //   ✅ Infdev: inf- / inf 前缀
+        //   ✅ Pre-classic: rd- / pc- 前缀
+        //   ✅ 1.0 及其 rc/pre       （1.0 / 1.0-rc1 / 1.0.0-rc2-2）
+        //   ❌ 1.0.1 及以后            （1.0.1 / 1.1 / 1.21.11 / 26.x 都是现代版）
+        if (java.util.regex.Pattern.compile("^(a\\d|b\\d|c\\d|in-|inf-|inf|rd-|rd|pc-)").matcher(s).find()) {
+            return true;
+        }
+        // 1.0 及之前的 Release 编号（含 rc / pre）
+        //   "1.0" / "1.0-rc1" / "1.0.0-rc2-2" / "1.0样" 都算；"1.0.1" 不算
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("^(\\d+)(?:\\.(\\d+))?(?:\\.(\\d+))?").matcher(s);
+        if (m.find()) {
+            try {
+                int major = Integer.parseInt(m.group(1));
+                int minor = m.group(2) != null ? Integer.parseInt(m.group(2)) : 0;
+                int patch = m.group(3) != null ? Integer.parseInt(m.group(3)) : 0;
+                // 主版本 0.x 或 1.0.x（patch 必须为 0）→ 远古版
+                if (major == 0) {
+                    return true;
+                }
+                if (major == 1 && minor == 0 && patch == 0) {
+                    return true;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        // 兜底：名字里明确写了 infdev
+        return s.contains("infdev");
     }
 
     /** ★ 1.2.3：Class 查看器 —— 按模组列出注入的 class，点击可整组删除 */

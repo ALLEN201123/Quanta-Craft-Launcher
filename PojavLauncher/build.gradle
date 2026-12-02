@@ -46,6 +46,70 @@ android {
     }
 }
 
+
+
+// ★★★★★ 1.6.6：**把 frpcloader 可执行体复制成 jniLibs/libfrpcloader.so**
+//
+// 为什么需要这一步（这是绕过 Android W^X 的核心，别删）：
+//   · Android 10+ 禁止 execve 应用数据目录里的 ELF（实测 chmod 755 成功
+//     仍报 Permission denied、退出码 126），但允许执行 APK 的 lib/<abi>/；
+//   · ndk-build 的 BUILD_EXECUTABLE 产物叫 `frpcloader`（无 .so 后缀），
+//     而 Gradle 只收集 *.so → 必须手工改名放进 jniLibs；
+//   · 产物实测在 intermediates/ndkBuild/<variant>/obj/local/<abi>/frpcloader。
+//
+// 内容是含 PT_INTERP=/system/bin/linker64 的可执行 PIE —— 内核按 PT_INTERP
+// 决定如何 exec，与扩展名无关，所以叫 .so 也能 exec。
+def frpcAbis = ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"]
+
+// 独立任务：先确保 native 已构建，再拷
+def copyFrp = tasks.register("copyFrpcloader") {
+    dependsOn "externalNativeBuildRelease"
+    doLast {
+        def found = 0
+        frpcAbis.each { abi ->
+            // ★ 产物路径带随机 hash（如 build/intermediates/cxx/Release/5a631l2r/obj/local/...），
+            //   写死路径不可靠 → 递归搜。
+            def src = null
+            def searchRoots = [
+                file("${projectDir}/build/intermediates/cxx"),
+                file("${projectDir}/build/intermediates/ndkBuild"),
+                file("${buildDir}"),
+            ]
+            for (root in searchRoots) {
+                if (src != null) break
+                if (!root.exists()) continue
+                src = fileTree(root).matching {
+                    include "**/obj/local/${abi}/frpcloader"
+                }.files.find { it.isFile() }
+            }
+            if (src == null) {
+                logger.lifecycle("[frpcloader] ${abi}: 未找到（跳过）")
+                return
+            }
+            def dstDir = file("${projectDir}/src/main/jniLibs/${abi}")
+            dstDir.mkdirs()
+            def dst = file("${dstDir}/libfrpcloader.so")
+            dst.bytes = src.bytes
+            dst.setExecutable(true, false)
+            found++
+            logger.lifecycle("[frpcloader] ${abi}: ${src.length()} B → jniLibs/${abi}/libfrpcloader.so")
+        }
+        logger.lifecycle("[frpcloader] 共处理 ${found} 个 ABI")
+    }
+}
+
+// 所有 variant 的 jniLibs 合并与打包都挂上
+android.libraryVariants.all { variant ->
+    def vName = variant.name.capitalize()
+    tasks.matching {
+        it.name == "merge${vName}JniLibFolders" ||
+        it.name == "package${vName}Resources" ||
+        it.name == "assemble${vName}"
+    }.configureEach {
+        dependsOn copyFrp
+    }
+}
+
 dependencies {
     // 1.1.0：kopper-zink 的渲染库（libEGL_mesa/libzink_dri 等）已直接解压到
     // src/main/jniLibs/*/ 随 APK 打包（library 模块不能直接依赖本地 aar，Gradle 会报

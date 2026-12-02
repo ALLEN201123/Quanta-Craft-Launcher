@@ -59,6 +59,25 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"/>
 
+            <!-- ★ 1.6.6：服务端（开服）页。与上面几个并列 include 到同一个容器里，
+                 由 UIManager.switchMainUI 控制谁可见（其它自动 GONE）。 -->
+            <include
+                layout="@layout/ui_server"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"/>
+
+            <!-- ★ 1.6.6：服务端控制台页 -->
+            <include
+                layout="@layout/ui_server_console"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"/>
+
+            <!-- ★ 1.6.6：服务端崩溃日志页 -->
+            <include
+                layout="@layout/ui_server_crash"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"/>
+
             <include
                 layout="@layout/ui_setting"
                 android:layout_width="match_parent"

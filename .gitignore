@@ -34,3 +34,7 @@ runtime-source/
 build_old*/
 *.bak
 ZipFileSystem/build/
+
+# 构建产物与本地备份（2026-12-02）
+build_alt/
+*.bak_*

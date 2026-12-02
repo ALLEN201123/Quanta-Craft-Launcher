@@ -163,6 +163,7 @@ public class DownloadForgeUI extends BaseUI implements View.OnClickListener {
             });
         }
         if (arrayList.size() == 0) {
+            this.toastNoVersion(this.version);
             this.loadingHandler.sendEmptyMessage(2);
         } else {
             this.loadingHandler.sendEmptyMessage(1);
@@ -192,5 +193,26 @@ public class DownloadForgeUI extends BaseUI implements View.OnClickListener {
         public int compare(ForgeVersion forgeVersion, ForgeVersion forgeVersion2) {
             return Integer.compare(forgeVersion2.getBuild(), forgeVersion.getBuild());
         }
+    }
+
+    /**
+     * ★ 1.6.6：告诉玩家「这个 MC 版本没有对应的 Forge」。
+     *
+     * <p>原来无数据时只 sendEmptyMessage(2)（隐藏列表、显示返回键），
+     * 没有任何文字说明 —— 玩家看到空白页以为是 bug。
+     * 现在先弹一句原因，与 Fabric 页做法一致。
+     */
+    private void toastNoVersion(final String mc) {
+        final String tip = "Forge 没有适用于 Minecraft " + mc + " 的版本。";
+        this.activity.runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    android.widget.Toast.makeText(DownloadForgeUI.this.context, tip,
+                            android.widget.Toast.LENGTH_LONG).show();
+                } catch (Throwable ignored) {
+                }
+            }
+        });
     }
 }

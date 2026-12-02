@@ -17,6 +17,9 @@ class GltfPlayerModel(context: Context) {
     private val slimModel = GltfModel.load(context, SLIM_ASSET, isSlim = true)
     private var active = classic
 
+    /** ★ 1.6.6：当前生效的 GltfModel（classic 或 slim）—— 程序化动画绑骨骼用。 */
+    internal fun currentActiveModel(): GltfModel = active
+
     var slim = false
         private set
 
@@ -77,7 +80,7 @@ class GltfPlayerModel(context: Context) {
         val playingVariant = variant
         if (playingVariant == null) {
             // 基础待机累计计时，到点随机挑一个变体（排除上一次）插播
-            if (animationId == SkinAnimations.DEFAULT_ID) {
+            if (animationId == SkinAnimations.DEFAULT_ID || animationId == "idle") {
                 idleTimer += deltaSeconds
                 if (idleTimer >= nextVariantDelay()) {
                     SkinAnimations.variantIds

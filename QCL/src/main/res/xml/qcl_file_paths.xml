@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ★ 1.6.6：FileProvider 路径配置。
+
+  用途：崩溃日志页面「分享给其他人」时，把日志写成文件后分享出去
+  （而不是把整段文字塞进 EXTRA_TEXT —— 那样在群里会刷屏）。
+
+  ★ 只暴露 cache 下的 crash-logs/ 一个子目录：
+    范围越小越安全，绝不整盘 root-path 暴露。
+-->
+<paths>
+    <!-- 崩溃日志写在这里：getCacheDir()/crash-logs/ -->
+    <cache-path
+        name="crash_logs"
+        path="crash-logs/" />
+</paths>

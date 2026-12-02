@@ -868,6 +868,16 @@ public class InstallGameUI extends BaseUI implements View.OnClickListener, TextW
             // 愚人节版里实际有 Quilt 构建的
             final boolean aprilHasQuilt = aprilFools && APRIL_QUILT.contains(mc)
                     || aprilFools && "22w13oneBlockAtATime".equalsIgnoreCase(mc);
+            // ★ 1.6.6：API 是**独立项目**，支持范围与加载器不同 —— 必须分开判。
+            //   群友实测：3D Shareware v1.34 加载器有但 API 没有；
+            //   全部愚人节版都没有 Quilt API（QSL 只覆盖 1.18.2~1.21 + 22w24a + 22w43a）。
+            //
+            //   ⚠️ 这里刻意**不复用**上面 aprilHasFabric / aprilHasQuilt 的 equalsIgnoreCase 兜底：
+            //     那个兜底是为「加载器」准备的（Fabric/Quilt 目录里 22w13oneBlockAtATime
+            //     登记成全小写，玩家清单里是驼峰）。API 的集合里本来就没有它，
+            //     照抄兜底会把它误判成「有 API」——实测 qsl 不含 22w13oneblockatatime。
+            final boolean aprilHasFabricApi = aprilFools && APRIL_FABRIC_API.contains(mc);
+            final boolean aprilHasQuiltApi = aprilFools && APRIL_QUILT_API.contains(mc);
 
             // ============ ① 无上限的「达线即显示」 ============
 
@@ -877,13 +887,14 @@ public class InstallGameUI extends BaseUI implements View.OnClickListener, TextW
             applyRowGate(this.fabricRow,
                     aprilFools ? aprilHasFabric : supportsFabricLike(mc, false), 0);
             applyRowGate(this.fabricAPIRow,
-                    aprilFools ? aprilHasFabric : supportsFabricLike(mc, false), 1);
+                    aprilFools ? aprilHasFabricApi : supportsFabricLike(mc, false), 1);
 
             // Quilt / Quilt API：正式版 >= 1.14.4，周快照 >= 19w36a；愚人节版查 APRIL_QUILT
+            //   ★ 1.6.6：Quilt API 用独立的 APRIL_QUILT_API（目前为空 —— QSL 不支持愚人节版）
             applyRowGate(this.quiltRow,
                     aprilFools ? aprilHasQuilt : supportsFabricLike(mc, true), 2);
             applyRowGate(this.quiltAPIRow,
-                    aprilFools ? aprilHasQuilt : supportsFabricLike(mc, true), 3);
+                    aprilFools ? aprilHasQuiltApi : supportsFabricLike(mc, true), 3);
 
             // NeoForge：>= 1.20.1
             // NeoForge：>= 1.20.1；愚人节版查 APRIL_NEOFORGE
@@ -1165,6 +1176,68 @@ public class InstallGameUI extends BaseUI implements View.OnClickListener, TextW
         }
     }
 
+
+    /**
+     * ★ 1.6.6：**愚人节版里实际有 Fabric API 的那些**。
+     *
+     * <p>群友「打游戏的阿坤」2026-11-20 截图反馈：在 {@code 3D Shareware v1.34} 下
+     * Fabric API 显示「无法安装」。查上游确认他说得对 ——
+     * <b>Fabric API 与 Fabric 加载器是两个项目，支持范围不一样</b>。
+     *
+     * <p>来源：{@code api.modrinth.com/v2/project/fabric-api/version}（1228 个版本，
+     * 覆盖 397 个游戏版本，2026-11-20 核对）。愚人节版逐条结果：
+     * <pre>
+     *   20w14infinite          ✅
+     *   22w13oneblockatatime   ✅
+     *   23w13a_or_b            ✅
+     *   24w14potato            ✅
+     *   25w14craftmine         ✅
+     *   26w14a                 ✅
+     *   3D Shareware v1.34     ❌  ← 加载器有、API 没有
+     *   15w14a / 1.RV-Pre1     ❌
+     * </pre>
+     *
+     * <p>⚠️ 与 {@link #APRIL_FABRIC} 的唯一差别就是 {@code 3D Shareware v1.34}。
+     * 之所以要拆成两个集合而不是复用：复用会让那一行显示出来但拉不到包，
+     * 正是玩家最烦的「能点、装不上」。
+     */
+    private static final java.util.Set<String> APRIL_FABRIC_API =
+            new java.util.HashSet<String>(java.util.Arrays.asList(
+                    "20w14infinite",
+                    // ★ 注意大小写：Modrinth 的 fabric-api 里登记的是**全小写**
+                    //   22w13oneblockatatime，而玩家清单里的 id 是驼峰 22w13oneBlockAtATime。
+                    //   为免在调用处再写一层 equalsIgnoreCase，直接把两种写法都收进来。
+                    "22w13oneblockatatime",
+                    "22w13oneBlockAtATime",
+                    "23w13a_or_b",
+                    "24w14potato",
+                    "25w14craftmine",
+                    "26w14a"
+            ));
+
+    /**
+     * ★ 1.6.6：**愚人节版里有 Quilt API 的那些** —— 答案是<b>一个都没有</b>。
+     *
+     * <p>群友「打游戏的阿坤」2026-11-20 截图反馈：在 {@code 25w14craftmine} 等版本下
+     * Quilt API 显示「无法安装」。查上游确认属实。
+     *
+     * <p>来源：{@code api.modrinth.com/v2/project/qsl/version}
+     * （Quilted Fabric API / QSL，143 个版本，仅覆盖 <b>27</b> 个游戏版本，2026-11-20 核对）：
+     * <pre>
+     *   1.18.2  1.19  1.19.1  1.19.1-pre1/pre2/pre4/pre6/rc1/rc2  1.19.2  1.19.3
+     *   1.19.3-rc1  1.19.4  1.19.4-pre3/rc2  1.20  1.20-pre5/pre6/pre7
+     *   1.20-rc1  1.20.1  1.20.2  1.20.4  1.20.6  1.21  22w24a  22w43a
+     * </pre>
+     * <b>完全没有愚人节版</b>（没有 20w14infinite / 24w14potato / 25w14craftmine / 26w14a）。
+     *
+     * <p>所以这个集合刻意留空 —— 保留常量本身是为了让代码结构对称、
+     * 并且以后 QSL 真支持了某个愚人节版时只改这一处。
+     */
+    private static final java.util.Set<String> APRIL_QUILT_API =
+            new java.util.HashSet<String>(java.util.Arrays.asList(
+                    // 目前为空：QSL 不支持任何愚人节版。
+                    // 若将来支持，把 id 加在这里即可，逻辑无需改动。
+            ));
 
     /**
      * ★ 1.6.3：**愚人节版里实际有 Fabric 构建的那些**（官方 id，大小写敏感）。

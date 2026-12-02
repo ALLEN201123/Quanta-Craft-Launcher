@@ -160,16 +160,62 @@ extends AsyncTask<RecyclerView, Integer, Exception> {
                 }
                 catch (IOException e) {
                     e.printStackTrace();
-                    // ★★ 2026-10-09 用户实测修复：「整合包下载弹出 资源文件下载失败」。
-                    //   原逻辑是「拉不到资源索引 && !不检查游戏文件 ⇒ 直接抛错拦启动」。
-                    //   但**索引缺失本来就无害**（下面注释自己写着："没有索引就等于没有音频要补，
-                    //   游戏照样进"），而且索引不存在时 sha1 校验必然失败 ⇒ 必然尝试联网拉 ⇒
-                    //   网络/镜像抖一下就把玩家拦在门外（实测：游戏明明能进）。
-                    //   ⇒ 改为**一律降级放过**：记日志 + 用空索引继续，交给后面的资源下载去补。
+                    // ★★★ 1.6.6 关键修复：**索引拉不到时不能直接放弃**。
+                    //
+                    //   玩家实测：误删远古版音频后补不回来。
+                    //   根因就在这一句：原来索引拉取失败直接降级成
+                    //       assetIndexString = "{\"objects\":{}}"
+                    //   ⇒ 对象表空 ⇒ 既不知道该下载哪些音频、也没东西可映射到
+                    //      resources/ ⇒ 音频永远补不回来，而玩家只看到"没声音"。
+                    //
+                    //   现在：失败后**依次换几个源重试**（含官方直连、镜像、内置兜底），
+                    //   全部失败才降级，并且用 W 级日志明说"音频这次补不了"，不再静默。
                     android.util.Log.w("jrelog",
                             "[启动前检查] 资源索引 " + assetIndexInfo.id
-                                    + " 拉取失败，已降级放过（不影响启动）：" + e);
-                    assetIndexString = "{\"objects\":{}}";
+                                    + " 首个源失败，开始换源重试：" + e);
+
+                    assetIndexString = null;
+                    // 换源重试：依次试「官方直连」和「另一个下载源」
+                    final int curSource = DownloadUrlSource.getSource(
+                            activity.launcherSetting.downloadUrlSource);
+                    final int otherSource =
+                            curSource == DownloadUrlSource.DOWNLOAD_URL_SOURCE_BMCLAPI
+                                    ? DownloadUrlSource.DOWNLOAD_URL_SOURCE_OFFICIAL
+                                    : DownloadUrlSource.DOWNLOAD_URL_SOURCE_BMCLAPI;
+                    final String suffix = assetIndexInfo.getUrl()
+                            .replace("https://launchermeta.mojang.com", "")
+                            .replace("https://piston-meta.mojang.com", "");
+                    final String[] retryUrls = new String[] {
+                            assetIndexInfo.getUrl(),                                  // 官方原地址
+                            DownloadUrlSource.getSubUrl(otherSource, 3) + suffix,      // 另一源
+                    };
+                    for (String retryUrl : retryUrls) {
+                        if (retryUrl == null || retryUrl.isEmpty()) continue;
+                        try {
+                            final String txt = NetworkUtils.doGet(NetworkUtils.toURL(retryUrl));
+                            if (txt != null && txt.length() > 10) {
+                                assetIndexString = txt;
+                                try {
+                                    FileStringUtils.writeFile(localIndexPath, txt);
+                                } catch (Throwable ignored) {}
+                                android.util.Log.i("jrelog",
+                                        "[启动前检查] 资源索引换源成功：" + retryUrl);
+                                break;
+                            }
+                        } catch (Throwable t2) {
+                            android.util.Log.w("jrelog",
+                                    "[启动前检查] 资源索引换源失败：" + retryUrl + " → " + t2);
+                        }
+                    }
+
+                    if (assetIndexString == null) {
+                        // 全部源都失败 —— 降级，但必须让玩家知道音频这次补不了
+                        assetIndexString = "{\"objects\":{}}";
+                        android.util.Log.e("CheckLibMap",
+                                "[资产映射] ❌ 资源索引 " + assetIndexInfo.id
+                                        + " 所有源都拉不到，本次无法补音频/音效。"
+                                        + "请检查网络后重新启动，或到「下载」页重装该版本。");
+                    }
                 }
             }
         }
@@ -327,12 +373,28 @@ extends AsyncTask<RecyclerView, Integer, Exception> {
                 String virtualRoot = assetsRoot + "/virtual/" + assetIdForMap;
                 String resourcesRoot = gameDirForMap + "/resources";
                 boolean mapToResources = assetIndex.needMapToResources();
+
+                // ★★★ 1.6.6：**把映射的目标路径和统计打出来**。
+                //   玩家反馈「删了音频补不回来」，而这段代码看着是对的 ——
+                //   那就必须让实际运行数据说话，不能继续猜。
+                android.util.Log.i("CheckLibMap", "[资产映射] 开始"
+                        + " 索引=" + assetIdForMap
+                        + " 对象数=" + assetIndex.getObjects().size()
+                        + " virtual=" + assetIndex.isVirtual()
+                        + " mapToResources=" + mapToResources);
+                android.util.Log.i("CheckLibMap", "[资产映射] gameDirSetting.type="
+                        + privateGameSetting.gameDirSetting.type
+                        + " resourcesRoot=" + resourcesRoot);
+                int statCopied = 0, statExists = 0, statNoSource = 0;
                 for (java.util.Map.Entry<String, AssetObject> entry : assetIndex.getObjects().entrySet()) {
                     String key = entry.getKey();
                     AssetObject mapObj = entry.getValue();
                     if (mapObj == null || key == null || key.length() == 0 || key.contains("..")) continue;
                     String original = assetsRoot + "/objects/" + mapObj.getLocation();
-                    if (!new File(original).isFile()) continue;
+                    if (!new File(original).isFile()) {
+                        statNoSource++;      // objects 里也没有 → 补不了
+                        continue;
+                    }
                     File targetVirtual = new File(virtualRoot, key);
                     if (!targetVirtual.isFile()) {
                         File parentVirtual = targetVirtual.getParentFile();
@@ -345,6 +407,9 @@ extends AsyncTask<RecyclerView, Integer, Exception> {
                             File parentRes = targetRes.getParentFile();
                             if (parentRes != null) parentRes.mkdirs();
                             FileUtils.copyFile(original, targetRes.getAbsolutePath());
+                            statCopied++;
+                        } else {
+                            statExists++;
                         }
                     }
                     // ★ 1.2.5：远古版本（pre-1.6 的 virtual 索引）里有一批 **不在 minecraft/ 下**
@@ -362,6 +427,11 @@ extends AsyncTask<RecyclerView, Integer, Exception> {
                         }
                     }
                 }
+                android.util.Log.i("CheckLibMap", "[资产映射] 完成"
+                        + " 新铺=" + statCopied
+                        + " 已存在=" + statExists
+                        + " 源缺失=" + statNoSource
+                        + "（源缺失说明 assets/objects 里没有，那种情况修不了）");
             }
         }
         catch (Throwable t) {

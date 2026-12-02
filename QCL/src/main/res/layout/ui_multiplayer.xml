@@ -78,6 +78,57 @@
 
         </LinearLayout>
 
+        <!-- ★★★ 1.6.6：**服务器（开服）入口** —— 从左侧导航栏挪到这里。
+             原因：左侧栏已经有 11 个按钮，塞不下第 12 个（用户明确要求挪走）。
+             放在「联机」页里语义也最顺：联机是「和朋友一起玩」，
+             自己开服是这个链条的另一端。
+
+             ★ 样式完全照下面的「房主教程」卡片，视觉上属于同一组。 -->
+        <LinearLayout
+            android:id="@+id/open_server_ui"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/qcl_button_gray"
+            android:clickable="true"
+            android:focusable="true"
+            android:orientation="horizontal"
+            android:padding="10dp">
+
+            <ImageView
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:layout_gravity="center"
+                android:background="@drawable/ic_baseline_server_black"/>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_gravity="center"
+                android:layout_marginStart="10dp"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:singleLine="true"
+                    android:text="@string/server_ui_entry_title"
+                    android:textColor="@color/colorPureBlack"
+                    android:textSize="@dimen/text_size_middle"/>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:singleLine="true"
+                    android:text="@string/server_ui_entry_desc"
+                    android:textColor="@color/colorLightWhite"
+                    android:textSize="@dimen/text_size_small"/>
+
+            </LinearLayout>
+
+        </LinearLayout>
+
         <!-- 房主教程 -->
         <LinearLayout
             android:id="@+id/host_tutorial"

@@ -114,6 +114,7 @@ public class DownloadQuiltUI extends BaseUI implements View.OnClickListener {
             }
             arrayList2.addAll(Arrays.asList((QuiltLoaderVersion[]) gson.fromJson(NetworkUtils.doGet(NetworkUtils.toURL("https://meta.quiltmc.org/v3/versions/loader")), QuiltLoaderVersion[].class)));
             if (!arrayList3.contains(this.version)) {
+                this.toastNoVersion(this.version);
                 this.loadingHandler.sendEmptyMessage(2);
                 return;
             }
@@ -142,5 +143,26 @@ public class DownloadQuiltUI extends BaseUI implements View.OnClickListener {
         if (view == this.back) {
             this.activity.backToLastUI();
         }
+    }
+
+    /**
+     * ★ 1.6.6：告诉玩家「这个 MC 版本没有对应的加载器」。
+     *
+     * <p>原来不支持时只 sendEmptyMessage(2)（隐藏列表、显示返回键），
+     * 屏幕上一片空白、没有任何文字 —— 玩家以为是 bug。
+     * 现在先弹一句原因，做法与 Fabric 页一致。
+     */
+    private void toastNoVersion(final String mc) {
+        final String tip = "Quilt 没有适用于 Minecraft " + mc + " 的版本。";
+        this.activity.runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    android.widget.Toast.makeText(DownloadQuiltUI.this.context, tip,
+                            android.widget.Toast.LENGTH_LONG).show();
+                } catch (Throwable ignored) {
+                }
+            }
+        });
     }
 }

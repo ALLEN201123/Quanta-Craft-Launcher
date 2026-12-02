@@ -144,3 +144,32 @@ LOCAL_SRC_FILES := \
 LOCAL_C_INCLUDES := $(LOCAL_PATH)/jsound
 LOCAL_CFLAGS := -DX_PLATFORM=X_LINUX -D_LITTLE_ENDIAN -DUSE_DAUDIO=TRUE -DUSE_PORTS=FALSE -DUSE_PLATFORM_MIDI_OUT=FALSE -DUSE_PLATFORM_MIDI_IN=FALSE -fvisibility=default -Wno-error
 include $(BUILD_SHARED_LIBRARY)
+
+# ★★★★★ 1.6.6：**frpc 启动器 —— libfrpcloader.so（可执行 PIE，伪装成 .so）**
+#
+# 【为什么必须这么绕】实测踩过的硬限制：
+#   Android targetSdk >= 29，SELinux 对 app 私有数据目录（app_data_file）
+#   拒绝 execute_no_trans → execve() 数据目录里的 ELF 直接 EACCES。
+#   实测：chmod 755 成功、canExecute() 返回 true，shell 执行仍报
+#   "Permission denied"、退出码 126。
+#   但 dlopen() 同一个 .so 允许；nativeLibraryDir（APK 的 lib/<abi>/）
+#   里的 ELF 仍可执行。
+#
+# 【做法】编成可执行 PIE（含 PT_INTERP=/system/bin/linker64），
+#   但**产物名必须是 *.so** —— Gradle 只把 *.so 收进 APK 的 lib/<abi>/。
+#   内核按 PT_INTERP 决定如何 exec，与扩展名无关。
+#
+# 【关键】BUILD_EXECUTABLE 的产物名取自 LOCAL_MODULE，
+#   实测仍是裸名 libfrpcloader，被 Gradle 静默丢弃）。
+#   ⇒ 直接用 LOCAL_MODULE := frpcloader 让它带上后缀。
+include $(CLEAR_VARS)
+LOCAL_PATH := $(HERE_PATH)
+LOCAL_MODULE := frpcloader
+# ★ 让产物叫 libfrpcloader（Gradle 的 ninja 配置记住了这个名字，
+#   改成裸 frpcloader 会报 "Expected output file ... libfrpcloader ... but there was none"）
+LOCAL_MODULE_FILENAME := libfrpcloader
+LOCAL_SRC_FILES := frpcloader.c
+LOCAL_LDLIBS := -ldl -llog
+LOCAL_CFLAGS := -fPIE
+LOCAL_LDFLAGS := -fPIE -pie -Wl,-z,max-page-size=16384
+include $(BUILD_EXECUTABLE)

@@ -1063,4 +1063,5 @@
 
     <!-- 1.5.5: translation dialog cancel button -->
     <string name="translation_dialog_cancel">取消</string>
+    <string name="server_ui_online_mode">正版驗證（只允許正版帳號進入）</string>
 </resources>

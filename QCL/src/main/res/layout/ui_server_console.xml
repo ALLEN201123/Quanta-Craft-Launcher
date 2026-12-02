@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ★ 1.6.6：服务端控制台布局。
+
+  上方是日志区（占满剩余空间，可滚动），下方一行输入框 + 发送按钮。
+  日志区用 TextView 而不是 RecyclerView：服务端日志是纯文本流，
+  用 TextView.append 天然保留历史，比维护列表简单得多，也不会有回收错乱。
+-->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/ui_server_console"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="12dp"
+    android:visibility="gone">
+    <!-- ↑ 1.6.6：必须初始 gone，否则这个面板会叠在每一页上（跟 ui_server 同一个坑）。 -->
+
+    <TextView
+        android:id="@+id/server_console_log"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="#1A000000"
+        android:padding="8dp"
+        android:text="@string/server_ui_console_empty"
+        android:textSize="11sp"
+        android:typeface="monospace"
+        android:textColor="?android:attr/textColorPrimary"
+        android:scrollbars="vertical" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <EditText
+            android:id="@+id/server_console_input"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:hint="@string/server_ui_console_title"
+            android:inputType="text"
+            android:singleLine="true"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/server_console_send"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:text="@string/server_ui_console" />
+    </LinearLayout>
+
+</LinearLayout>

@@ -78,9 +78,16 @@ public class DownloadFabricAPIUI extends BaseUI implements View.OnClickListener 
                     DownloadFabricAPIUI.this.back.setVisibility(0);
                 }
                 if (message.what == 3) {
+                    // ★★★ 1.6.6 修复：**异常时不能把三个控件全隐藏**。
+                    //
+                    //   原来这里把 列表/进度条/返回键 全设成 8(GONE) ——
+                    //   玩家看到的是**一整页空白，连返回键都没有，退不出去**
+                    //   （用户反馈「有的加载器显示逻辑和别的不一样」）。
+                    //
+                    //   与其它 6 个加载器对齐：隐藏列表和进度条，**保留返回键**。
                     DownloadFabricAPIUI.this.fabricAPIListView.setVisibility(8);
                     DownloadFabricAPIUI.this.progressBar.setVisibility(8);
-                    DownloadFabricAPIUI.this.back.setVisibility(8);
+                    DownloadFabricAPIUI.this.back.setVisibility(0);
                 }
             }
         };
@@ -168,6 +175,7 @@ public class DownloadFabricAPIUI extends BaseUI implements View.OnClickListener 
                 this.loadingHandler.sendEmptyMessage(1);
                 return;
             }
+            this.toastNoVersion(this.version);
             this.loadingHandler.sendEmptyMessage(2);
         } catch (Exception e) {
             this.loadingHandler.sendEmptyMessage(3);
@@ -187,5 +195,26 @@ public class DownloadFabricAPIUI extends BaseUI implements View.OnClickListener 
         if (view == this.back) {
             this.activity.backToLastUI();
         }
+    }
+
+    /**
+     * ★ 1.6.6：告诉玩家「这个 MC 版本没有对应的加载器」。
+     *
+     * <p>原来不支持时只 sendEmptyMessage(2)（隐藏列表、显示返回键），
+     * 屏幕上一片空白、没有任何文字 —— 玩家以为是 bug。
+     * 现在先弹一句原因，做法与 Fabric 页一致。
+     */
+    private void toastNoVersion(final String mc) {
+        final String tip = "Fabric API 没有适用于 Minecraft " + mc + " 的版本。";
+        this.activity.runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    android.widget.Toast.makeText(DownloadFabricAPIUI.this.context, tip,
+                            android.widget.Toast.LENGTH_LONG).show();
+                } catch (Throwable ignored) {
+                }
+            }
+        });
     }
 }

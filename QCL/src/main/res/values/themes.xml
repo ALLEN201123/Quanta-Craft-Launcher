@@ -58,4 +58,15 @@
         <item name="android:textColor">@color/colorPureBlack</item>
         <item name="android:textSize">11sp</item>
     </style>
+
+    <!-- ★ 1.6.6：服务端宿主页专用主题。
+         继承主主题但**去掉全屏** —— 主主题开了 android:windowFullscreen，
+         而 :server 进程承载的是「服务端控制台」这种需要看见系统栏、
+         需要按返回键回到启动器的页面，全屏会让玩家找不到退出路径。
+         其余配色与 AlertDialog 主题照旧继承，避免昼夜/对话框样式走岔。 -->
+    <style name="Theme.QCL.ServerHost" parent="Theme.HelloMinecraftLauncherPocketEdition">
+        <item name="android:windowFullscreen">false</item>
+        <item name="android:windowTranslucentNavigation">false</item>
+        <item name="android:windowTranslucentStatus">false</item>
+    </style>
 </resources>

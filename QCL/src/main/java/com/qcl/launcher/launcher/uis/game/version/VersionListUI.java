@@ -190,7 +190,26 @@ public class VersionListUI extends BaseUI implements View.OnClickListener {
             startDownloadMcUIText.setVisibility(View.GONE);
             versionList.setVisibility(View.GONE);
         });
-        gameList = SettingUtils.getLocalVersionInfo(activity.launcherSetting.gameFileDirectory,activity.publicGameSetting.currentVersion);
+        // ★★★ 1.6.6 崩溃修复：**这里必须兜住异常**。
+        //
+        //   线上崩栈（HONOR NIC-AN00 / Android 15，2026-11-22 12:36:45）：
+        //     JsonSyntaxException: Expected BEGIN_OBJECT but was BEGIN_ARRAY
+        //     at SettingUtils.getLocalVersionInfo(SettingUtils.java:103)
+        //     at VersionListUI.refreshVersionList(VersionListUI.java:193)
+        //   根因是某个版本目录里的 <名字>.json 根节点是数组（下载损坏 / 别的启动器写坏），
+        //   Gson 抛异常 → 直接打崩整个版本列表页。
+        //
+        //   getLocalVersionInfo 里已经加了 try/catch 兜住单个坏 json；
+        //   这里再兜一层，保证「即使读目录本身出错」也只是列表为空，
+        //   而不是整个页面崩掉 —— 玩家至少还能进设置去修。
+        try {
+            gameList = SettingUtils.getLocalVersionInfo(activity.launcherSetting.gameFileDirectory, activity.publicGameSetting.currentVersion);
+        } catch (Throwable t) {
+            android.util.Log.e("QCL", "读取本地版本列表失败: " + t);
+            if (gameList == null) {
+                gameList = new java.util.ArrayList<>();
+            }
+        }
         activity.runOnUiThread(() -> {
             // ★★★ 1.5.0：加载完统一交给 applyCategoryFilter —— 它会按当前分类过滤、
             //   重建 adapter 并处理「空列表提示」，取代原来写死的「有/无版本」两分支。

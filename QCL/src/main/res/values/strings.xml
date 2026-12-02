@@ -1261,4 +1261,50 @@ Please add a Microsoft account first.</string>
     <!-- 1.5.8: announcement body folding -->
     <string name="qcl_announcement_expand">Show more</string>
     <string name="qcl_announcement_collapse">Show less</string>
+
+    <!-- ===== 1.6.6：服务端（开服） ===== -->
+    <string name="server_ui_new_title">Create a server</string>
+    <string name="server_ui_new_desc">Pick a core and a version. The server runs on this device — keep the app open while it is up.</string>
+    <string name="server_ui_list_title">My servers</string>
+    <string name="server_ui_list_empty">No servers yet. Tap the card above to create one.</string>
+    <string name="server_ui_start">Start</string>
+    <string name="server_ui_stop">Stop</string>
+    <string name="server_ui_console">Console</string>
+    <string name="server_ui_core">Server core</string>
+    <string name="server_ui_version">Minecraft version</string>
+    <string name="server_ui_name">Server name</string>
+    <string name="server_ui_create">Create</string>
+    <string name="server_ui_downloading">Downloading {0}</string>
+    <string name="server_ui_installing">Preparing files</string>
+    <string name="server_ui_started">Server started</string>
+    <string name="server_ui_stopped">Server stopped</string>
+    <string name="server_ui_running">Running</string>
+    <string name="server_ui_not_running">Stopped</string>
+    <string name="server_ui_need_java">No Java runtime available. Install one in Settings first.</string>
+    <string name="server_ui_port_hint">Port</string>
+    <string name="server_ui_motd_hint">MOTD</string>
+    <string name="server_ui_online_mode">正版验证（只允许正版账号进入）</string>
+    <string name="server_ui_max_players">Max players</string>
+    <string name="server_ui_delete">Delete server</string>
+    <string name="server_ui_delete_confirm">Delete this server and all its world files? This cannot be undone.</string>
+    <string name="server_ui_console_title">Server console</string>
+    <string name="server_ui_console_empty">No output yet.</string>
+    <string name="server_ui_download_failed">Download failed: {0}</string>
+    <string name="server_ui_emulator_warning">Running a server on an emulator is not recommended — memory and CPU are limited.</string>
+
+    <!-- 1.6.6：服务端入口（在联机页里） -->
+    <string name="server_ui_entry_title">Host a server</string>
+    <string name="server_ui_entry_desc">Run a Minecraft server on this phone</string>
+
+    <!-- 1.6.6：服务端崩溃 -->
+    <string name="server_ui_crashed">Crashed</string>
+    <string name="server_ui_crash_title">Server crash log</string>
+    <string name="server_ui_crash_copy">Copy all</string>
+    <string name="server_ui_crash_share">Share file</string>
+    <string name="server_ui_crash_back">Back</string>
+    <string name="server_ui_show_snapshots">Show snapshots / ancient versions</string>
+    <string name="drawer_menu_panel_color">Menu panel color</string>
+    <string name="drawer_menu_panel_opacity">Panel opacity</string>
+    <string name="drawer_menu_panel_corner">Panel corner</string>
+    <string name="server_ui_tunnel">Tunnel</string>
 </resources>

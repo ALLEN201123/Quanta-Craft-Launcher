@@ -199,6 +199,14 @@ bool ensureNotifyLauncher(JNIEnv *dvm_env) {
     if (pojav_environ->bridgeClazz != NULL) {
         pojav_environ->method_notifyLauncher = (*dvm_env)->GetStaticMethodID(
                 dvm_env, pojav_environ->bridgeClazz, "notifyLauncher", "(I[I)Z");
+        /* ★ 1.6.6：input_bridge_v3.c 的 JNI_OnLoad 不再预先解析这个方法
+         *   （在 :server 进程里 GetStaticMethodID 会触发 CallbackBridge
+         *   初始化并抛 ExceptionInInitializerError → JNI abort）。
+         *   改在这里按需补上，供抓取状态推送使用。 */
+        if (pojav_environ->method_onGrabStateChanged == NULL) {
+            pojav_environ->method_onGrabStateChanged = (*dvm_env)->GetStaticMethodID(
+                    dvm_env, pojav_environ->bridgeClazz, "onGrabStateChanged", "(Z)V");
+        }
     }
     if ((*dvm_env)->ExceptionCheck(dvm_env)) {
                 (*dvm_env)->ExceptionDescribe(dvm_env);

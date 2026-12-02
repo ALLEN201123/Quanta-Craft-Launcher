@@ -752,26 +752,41 @@ public abstract class BaseModpackInstallTask extends AsyncTask<Object, Integer, 
     // ==================== 加载器（best-effort） ====================
 
     /**
-     * ★ 尽量把整合包声明的加载器自动装好（当前只做 Fabric / Quilt —— 它们的 profile json
-     * 是一份带库地址的 patch，取回来下库再合进版本 json 就行，与 FabricInstallTask /
-     * QuiltInstallTask 的做法完全一致）。
+     * 把整合包声明的加载器自动装好。
      *
-     * Forge / NeoForge / LiteLoader 需要跑官方安装器（Forge 还要跑 processor 生成 patch 过的
-     * jar），涉及版本清单拉取与多任务回调串联，必须实机验证过才算完成 —— 这里**只记日志、
-     * 不阻断整体安装**，玩家可以在「下载」页单独补装一次。
+     * <h2>★ 1.6.6 重写：Forge / NeoForge 不再跳过</h2>
+     * 旧实现只处理 Fabric / Quilt（它们有 {@code profile/json} 接口，取回来就是一份
+     * 「带库地址的 patch」），Forge / NeoForge / LiteLoader 直接
+     * {@code continue} 跳过 —— 只在 logcat 留一句「请到下载页单独装一次」。
      *
-     * 任何一步失败都只记日志，绝不让整合包导入失败（本阶段要求 best-effort）。
+     * 实测后果（用户反馈）：<b>CurseForge 的 Forge 整合包装完跟原版没区别</b>，
+     * 因为 Forge 根本没装上。
+     *
+     * <h2>两条不同的安装路线（这是当初跳过的真正原因）</h2>
+     * <ul>
+     *   <li><b>Fabric / Quilt</b>：有现成的 profile json →
+     *       下载库 + {@link PatchMerger} 合进版本 json 即可（纯数据操作）；</li>
+     *   <li><b>Forge / NeoForge</b>：没有这种接口，必须
+     *       <b>下载官方 installer 并运行它</b> —— 它会自己写出版本 json，
+     *       还要跑 processor 生成 patch 过的 client jar。
+     *       这里复用 QCL 服务端那套已经验证过的 {@code launchAPIInstaller}
+     *       （见 {@code ServerHostActivity.startInstall}），
+     *       它是 QCL 里唯一实际跑通过 jar 的路径。</li>
+     * </ul>
+     *
+     * <p>★ 仍然是 <b>best-effort</b>：任何一步失败只记日志、不阻断整合包导入。
+     * 但失败会<b>明确记录原因</b>（不再是一句「暂未自动安装」）。
      */
     protected void installLoaderBestEffort(File versionDir, String gameVersion, List<String> loaderIds) {
         if (loaderIds == null || loaderIds.isEmpty()) return;
         File jsonFile = new File(versionDir, name + ".json");
-        if (!jsonFile.isFile()) return;
 
         for (String loaderId : loaderIds) {
             if (loaderId == null || loaderId.trim().isEmpty()) continue;
             String id = loaderId.trim();
             String lower = id.toLowerCase(Locale.ROOT);
 
+            // ---- Fabric / Quilt：走 profile json 合并（原有逻辑，已验证） ----
             String metaUrl = null;
             String patchId = null;
             String patchVersion = null;
@@ -787,21 +802,400 @@ public abstract class BaseModpackInstallTask extends AsyncTask<Object, Integer, 
                         + "/" + patchVersion + "/profile/json";
             }
 
-            DownloadTaskListBean row = addRow("安装加载器 " + id);
-            if (metaUrl == null) {
-                android.util.Log.i("ModpackInstall", "加载器 " + id
-                        + " 需要跑官方安装器，暂未自动安装；请在「下载」页单独装一次");
+            if (metaUrl != null) {
+                DownloadTaskListBean row = addRow("安装加载器 " + id);
+                if (!jsonFile.isFile()) {
+                    android.util.Log.w("ModpackInstall", "版本 json 不存在，跳过 " + id);
+                    rowDone(row);
+                    continue;
+                }
+                try {
+                    mergeLoaderProfile(jsonFile, metaUrl, patchId, patchVersion, row);
+                } catch (Throwable t) {
+                    android.util.Log.w("ModpackInstall",
+                            "自动安装加载器 " + id + " 失败（已跳过，不阻断导入）", t);
+                }
                 rowDone(row);
                 continue;
             }
+
+            // ---- Forge / NeoForge：下载官方 installer 并运行 ----
+            //
+            //   ★ 先判 neoforge 再判 forge：`"neoforge-21.1.267"` 不以 `"forge-"` 开头，
+            //     理论上不会误判，但把更长的前缀放前面是更稳的写法（以后再有人加
+            //     "cleanroom-forge-" 之类也不会踩）。
+            //   ★ 兼容三种写法（实测各 manifest 都用过）：
+            //       "forge-47.2.20"       正常
+            //       "forge"               只有家族名，没版本 → 取该 MC 版本的最新
+            //       "neoforge-21.1.267"   正常
+            final String forgeFamily;
+            String forgeVersion;
+            if (lower.startsWith("neoforge")) {
+                forgeFamily = "neoforge";
+                forgeVersion = id.length() > "neoforge".length()
+                        ? id.substring("neoforge".length()).replaceFirst("^-", "") : "";
+            } else if (lower.startsWith("forge")) {
+                forgeFamily = "forge";
+                forgeVersion = id.length() > "forge".length()
+                        ? id.substring("forge".length()).replaceFirst("^-", "") : "";
+            } else {
+                // LiteLoader / Cleanroom / 其它：确实没有自动安装实现
+                android.util.Log.i("ModpackInstall", "加载器 " + id
+                        + " 暂不支持自动安装，请在「下载」页单独装一次");
+                continue;
+            }
+
+            // 版本号缺失时去上游查该 MC 版本的最新 loader
+            if (forgeVersion == null || forgeVersion.trim().isEmpty()) {
+                forgeVersion = latestForgeVersion(forgeFamily, gameVersion);
+                if (forgeVersion == null || forgeVersion.isEmpty()) {
+                    android.util.Log.w("ModpackInstall", "查不到 " + forgeFamily
+                            + " 对应 MC " + gameVersion + " 的版本号，跳过");
+                    continue;
+                }
+            }
+
+            DownloadTaskListBean row = addRow("安装加载器 " + id);
             try {
-                mergeLoaderProfile(jsonFile, metaUrl, patchId, patchVersion, row);
+                installForgeFamily(versionDir, gameVersion, forgeFamily, forgeVersion, row);
             } catch (Throwable t) {
-                android.util.Log.w("ModpackInstall", "自动安装加载器 " + id + " 失败（已跳过，不阻断导入）", t);
+                android.util.Log.w("ModpackInstall",
+                        "自动安装 " + forgeFamily + " " + forgeVersion
+                                + " 失败（已跳过，不阻断导入）：" + t, t);
             }
             rowDone(row);
         }
     }
+
+    /**
+     * 下载并运行 Forge / NeoForge 官方 installer。
+     *
+     * <p>installer 会自己把版本 json 写到 {@code versions/<versionId>/}，
+     * 所以这里不需要再合并任何东西 —— 只要确认它确实落地了。
+     *
+     * @param family  {@code "forge"} 或 {@code "neoforge"}
+     * @param ver     loader 版本号（如 {@code 47.2.20} / {@code 21.1.267}）
+     */
+    private void installForgeFamily(File versionDir, String gameVersion,
+                                    String family, String ver, DownloadTaskListBean row)
+            throws Exception {
+        // ① installer 的下载地址 —— ★ **BMCLAPI 镜像优先**
+        //
+        //   实测（本机 2026-11-22）：
+        //     Forge 官方 maven       → 200（可用）
+        //     NeoForge 官方 maven    → 连不上（DNS 被污染到 Meta/Twitter 的 IP）
+        //     bmclapi2/maven/forge   → 200  5.97 MB
+        //     bmclapi2/maven/neoforge→ 200  6.99 MB
+        //   ⇒ 国内环境必须优先走 bmclapi2，官方地址留作后备。
+        final String[] urls;
+        final String fileName;
+        if ("forge".equals(family)) {
+            // Forge installer 的 maven 路径：net/minecraftforge/forge/<mc>-<ver>/forge-<mc>-<ver>-installer.jar
+            final String art = gameVersion + "-" + ver;
+            final String rel = "net/minecraftforge/forge/"
+                    + art + "/forge-" + art + "-installer.jar";
+            urls = new String[]{
+                    "https://bmclapi2.bangbang93.com/maven/" + rel,
+                    "https://maven.minecraftforge.net/" + rel,
+                    "https://bmclapi.bangbang93.com/maven/" + rel,
+            };
+            fileName = "forge-" + art + "-installer.jar";
+        } else {
+            // NeoForge installer：neoforged/neoforge/<ver>/neoforge-<ver>-installer.jar
+            final String rel = "net/neoforged/neoforge/"
+                    + ver + "/neoforge-" + ver + "-installer.jar";
+            // ★ NeoForge 官方 maven 在国内基本连不上，镜像放第一，官方放最后
+            urls = new String[]{
+                    "https://bmclapi2.bangbang93.com/maven/" + rel,
+                    "https://bmclapi.bangbang93.com/maven/" + rel,
+                    "https://maven.neoforged.net/releases/" + rel,
+            };
+            fileName = "neoforge-" + ver + "-installer.jar";
+        }
+
+        // ② 下到版本目录里（多源依次尝试）
+        final File installer = new File(versionDir, fileName);
+        if (!installer.isFile() || installer.length() <= 0) {
+            String lastErr = null;
+            for (String u : urls) {
+                try {
+                    android.util.Log.i("ModpackInstall", "下载 installer: " + u);
+                    downloadOne(u, installer, row);
+                    if (installer.isFile() && installer.length() > 0) {
+                        break;
+                    }
+                } catch (Throwable t) {
+                    lastErr = String.valueOf(t);
+                    android.util.Log.w("ModpackInstall", "installer 源失败: " + u + " → " + t);
+                    // 清掉可能写了一半的文件
+                    if (installer.isFile() && installer.length() <= 0) {
+                        //noinspection ResultOfMethodCallIgnored
+                        installer.delete();
+                    }
+                }
+            }
+            if ((!installer.isFile() || installer.length() <= 0) && lastErr != null) {
+                throw new IOException("installer 全部下载源都失败（最后错误：" + lastErr + "）");
+            }
+        }
+        if (!installer.isFile() || installer.length() <= 0) {
+            throw new IOException("installer 下载失败（所有源都返回空）");
+        }
+
+        // ③ 跑它：--installClient <gameDir>
+        final String javaHome = resolveJavaHomeForInstall();
+        if (javaHome == null) {
+            throw new IOException("找不到可用的 JRE，无法运行 installer");
+        }
+        final ArrayList<String> args = new ArrayList<>();
+        args.add("java");                       // JREUtils 会丢掉第 0 个
+        args.add("-jar");
+        args.add(installer.getAbsolutePath());
+        args.add("--installClient");
+        args.add(activity.launcherSetting.gameFileDirectory);
+
+        android.util.Log.i("ModpackInstall", "运行 " + family + " installer: " + args);
+        final int code = net.kdt.pojavlaunch.utils.JREUtils.launchAPIInstaller(
+                activity, javaHome, args, versionDir.getAbsolutePath());
+
+        if (code != 0) {
+            throw new IOException("installer 退出码 " + code + "（非 0 = 失败）");
+        }
+
+        // ★★★ 1.6.6 关键一步：**把 installer 的产物并进整合包的版本目录**。
+        //
+        //   Forge / NeoForge 的 installer 不会往「你给的目录」里写版本 json ——
+        //   它固定新建 <gameDir>/versions/<mc>-forge-<ver>/（NeoForge 是
+        //   <mc>-neoforge-<ver>/），json/jar 全在那个新目录里。
+        //   而整合包自己的版本目录叫 <整合包名>/。
+        //
+        //   ⇒ 如果不合并，玩家看到的还是原版：整合包目录里的 json 没被改过。
+        //     （这正是「整合包装完跟原版一样」的直接原因。）
+        //
+        //   做法：找到 installer 刚建出来的那个目录，把它里面的 json 读出来，
+        //   以「patch」的形式合进整合包的版本 json（与 Fabric 那种 profile 合并同构）。
+        final File installerOut = findInstallerOutputDir(family, gameVersion, ver, versionDir);
+        if (installerOut != null) {
+            final File srcJson = findVersionJson(installerOut);
+            if (srcJson != null) {
+                final File dstJson = new File(versionDir, name + ".json");
+                if (!dstJson.isFile()) {
+                    throw new IOException("整合包版本 json 不存在: " + dstJson);
+                }
+                try {
+                    final String patchText = FileStringUtils.getStringFromFile(
+                            srcJson.getAbsolutePath());
+                    Version patch = gson().fromJson(patchText, Version.class);
+                    if (patch == null) {
+                        throw new IOException("installer 产物 json 无法解析: " + srcJson);
+                    }
+                    // 库要先补齐（installer 的 json 里带了自己的库清单）
+                    downloadLibrariesBestEffort(patch, row);
+
+                    // ★★★ 关键设计：**保留 installer 的目录当"父版本"，整合包版本继承它**。
+                    //
+                    //   为什么不用 PatchMerger 合并：
+                    //     installer 产出的是**完整版本 json**（自带 mainClass / libraries /
+                    //     arguments / jar），当成 patch 合进去会让 patches 数组里
+                    //     多出一整个版本，运行时被重复加载。
+                    //
+                    //   为什么也不直接覆盖整合包的 json：
+                    //     那样会丢掉整合包自己的 inheritsFrom 与私有配置
+                    //     （assets 目录、游戏参数等），而且 installer 的 json
+                    //     里 jar 指向的是 "1.20.1-forge-47.2.20.jar"，
+                    //     整合包目录里并没有这个 jar。
+                    //
+                    //   ⇒ 正确做法（也是 FCL 的做法）：
+                    //     ① 把 installer 建的那个目录**留下来**，重命名成整合包能引用的名字；
+                    //     ② 整合包的版本 json 只把 inheritsFrom 指过去。
+                    //     启动器解析时会自动把父版本的 libraries / mainClass /
+                    //     arguments 全继承下来，Forge 就生效了。
+                    //
+                    //   ★ 为什么改名而不是留着原名：原名含 MC 版本号，玩家在版本列表里
+                    //     会看到两个条目（一个原版一个 forge），容易点错。
+                    //     改成 "<整合包名>-forge" 一眼能看出是内部父版本。
+                    final String parentId = name + "-" + family;
+                    final File parentDir = new File(
+                            new File(activity.launcherSetting.gameFileDirectory, "versions"),
+                            parentId);
+                    // 目标父目录若已存在先清掉（重装场景）
+                    if (parentDir.isDirectory()) {
+                        deleteRecursively(parentDir);
+                    }
+                    if (!installerOut.renameTo(parentDir)) {
+                        // 跨设备重命名会失败 → 退回复制
+                        copyDirRecursively(installerOut, parentDir);
+                        deleteRecursively(installerOut);
+                    }
+                    // 父目录里的 json 也要改名成 <parentId>.json（版本加载按目录名找）
+                    final File parentJsonOld = findVersionJson(parentDir);
+                    if (parentJsonOld != null
+                            && !parentJsonOld.getName().equals(parentId + ".json")) {
+                        final File parentJsonNew = new File(parentDir, parentId + ".json");
+                        //noinspection ResultOfMethodCallIgnored
+                        parentJsonOld.renameTo(parentJsonNew);
+                    }
+                    // 父 json 里的 id 也要对上，否则启动器找不到
+                    final File parentJson = new File(parentDir, parentId + ".json");
+                    if (parentJson.isFile()) {
+                        try {
+                            Version pv = gson().fromJson(
+                                    FileStringUtils.getStringFromFile(parentJson.getAbsolutePath()),
+                                    Version.class);
+                            if (pv != null) {
+                                pv.setId(parentId);
+                                java.io.Writer pw = java.nio.file.Files
+                                        .newBufferedWriter(parentJson.toPath());
+                                try {
+                                    gson().toJson(pv, pw);
+                                } finally {
+                                    pw.close();
+                                }
+                            }
+                        } catch (Throwable t) {
+                            android.util.Log.w("ModpackInstall",
+                                    "改父版本 id 失败（不致命）: " + t);
+                        }
+                    }
+
+                    // ② 整合包 json：只改 inheritsFrom，其余原样保留
+                    Version packVer = gson().fromJson(
+                            FileStringUtils.getStringFromFile(dstJson.getAbsolutePath()),
+                            Version.class);
+                    if (packVer == null) {
+                        throw new IOException("整合包版本 json 无法解析: " + dstJson);
+                    }
+                    packVer.setId(name);
+                    packVer.setInheritsFrom(parentId);
+                    java.io.Writer w = java.nio.file.Files.newBufferedWriter(dstJson.toPath());
+                    try {
+                        gson().toJson(packVer, w);
+                    } finally {
+                        w.close();      // ★ 必须 close，否则 json 会被截断（历史坑）
+                    }
+                    android.util.Log.i("ModpackInstall",
+                            "已把 " + family + " " + ver + " 装为父版本 " + parentId
+                                    + "，整合包版本 " + name + " 继承它");
+                } finally {
+                    // 只清 installer 的临时目录（重命名失败时可能还在）
+                    if (installerOut.exists()) {
+                        try { deleteRecursively(installerOut); } catch (Throwable ignored) {}
+                    }
+                }
+                return;
+            }
+        }
+        // 找不到产物目录时不能静默 —— 说明 Forge 实际没装上
+        throw new IOException(family + " installer 跑完了但找不到它写的版本目录"
+                + "（期望形如 versions/" + gameVersion + "-" + family + "-" + ver + "）");
+    }
+
+    /**
+     * 找 installer 新建出来的版本目录。
+     *
+     * <p>Forge 1.13+ 的目录名是 {@code <mc>-forge-<ver>}；
+     * 旧版（1.7.10 等）是 {@code <mc>-forge<ver>}（没有连字符）。
+     * NeoForge 是 {@code <mc>-neoforge-<ver>}（2.x）或 {@code neoforge-<ver>}（1.x）。
+     */
+    private File findInstallerOutputDir(String family, String mc, String ver, File exclude) {
+        final File versionsRoot = new File(activity.launcherSetting.gameFileDirectory, "versions");
+        final String[] cands = {
+                mc + "-" + family + "-" + ver,
+                mc + "-" + family + ver,
+                family + "-" + ver,
+                "neoforge-" + ver,
+        };
+        for (String c : cands) {
+            final File d = new File(versionsRoot, c);
+            if (d.isDirectory() && !d.equals(exclude)) {
+                return d;
+            }
+        }
+        // 兜底：扫 versions/ 下名字里同时含 mc 与 ver 的目录
+        final File[] all = versionsRoot.listFiles();
+        if (all != null) {
+            for (File d : all) {
+                if (d == null || !d.isDirectory() || d.equals(exclude)) continue;
+                final String n = d.getName();
+                if (n.contains(family) && n.contains(ver) && n.contains(mc)) {
+                    return d;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** 在目录里找一个版本 json（优先 <目录名>.json）。 */
+    private static File findVersionJson(File dir) {
+        if (dir == null || !dir.isDirectory()) return null;
+        final File named = new File(dir, dir.getName() + ".json");
+        if (named.isFile()) return named;
+        final File[] fs = dir.listFiles();
+        if (fs != null) {
+            for (File f : fs) {
+                if (f != null && f.isFile() && f.getName().endsWith(".json")) {
+                    return f;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** 递归删除（合并完清掉 installer 的临时目录）。 */
+    private static boolean deleteRecursively(File f) {
+        if (f == null || !f.exists()) return true;
+        if (f.isDirectory()) {
+            final File[] kids = f.listFiles();
+            if (kids != null) {
+                for (File k : kids) {
+                    if (k != null) deleteRecursively(k);
+                }
+            }
+        }
+        return f.delete() || !f.exists();
+    }
+
+    /**
+     * 给 installer 找一个能用的 JRE。
+     *
+     * <p>与服务端那边同样的口径：优先 {@code JRE21 / JRE17 / JRE25}，
+     * 校验 {@code lib/server/libjvm.so}（或 jre8 的 {@code lib/<arch>/server/}）存在。
+     */
+    private String resolveJavaHomeForInstall() {
+        try {
+            final File javaDir = new File(com.qcl.launcher.manifest.AppManifest.JAVA_DIR);
+            if (!javaDir.isDirectory()) return null;
+            final File[] subs = javaDir.listFiles();
+            if (subs == null) return null;
+            // 先按优先名找
+            for (String want : new String[]{"JRE21", "JRE17", "JRE25", "default"}) {
+                final File d = new File(javaDir, want);
+                if (isUsableJreForInstall(d)) return d.getAbsolutePath();
+            }
+            for (File d : subs) {
+                if (d != null && isUsableJreForInstall(d)) return d.getAbsolutePath();
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    /** JRE 是否可用：必须能找到 libjvm.so（两种布局都认）。 */
+    private static boolean isUsableJreForInstall(File dir) {
+        if (dir == null || !dir.isDirectory()) return false;
+        final File lib = new File(dir, "lib");
+        if (!lib.isDirectory()) return false;
+        if (new File(lib, "server/libjvm.so").isFile()) return true;
+        final File[] archs = lib.listFiles();
+        if (archs != null) {
+            for (File a : archs) {
+                if (a != null && a.isDirectory()
+                        && new File(a, "server/libjvm.so").isFile()) return true;
+            }
+        }
+        return false;
+    }
+
 
     private void mergeLoaderProfile(File jsonFile, String metaUrl, String patchId, String patchVersion,
                                     DownloadTaskListBean row) throws Exception {
@@ -1156,5 +1550,108 @@ public abstract class BaseModpackInstallTask extends AsyncTask<Object, Integer, 
             android.util.Log.w("ModpackInstall", "pack.json 游戏版本解析失败", t);
         }
         return null;
+    }
+
+    /**
+     * 查某个 MC 版本对应的最新 Forge / NeoForge 构建号。
+     *
+     * <p>用途：整合包 manifest 里偶尔只写 {@code "forge"} 不带版本号
+     * （CurseForge 的旧格式见过），这时得自己去上游问。
+     *
+     * @return 版本号；查不到返回 null
+     */
+    private String latestForgeVersion(String family, String mc) {
+        try {
+            if ("forge".equals(family)) {
+                // BMCLAPI 的 forge 列表（国内快，且与官方同构）
+                final String url = "https://bmclapi2.bangbang93.com/forge/minecraft/" + mc;
+                final String text = NetworkUtils.doGet(NetworkUtils.toURL(url));
+                if (text == null || text.trim().isEmpty()) return null;
+                final com.google.gson.JsonArray arr =
+                        com.google.gson.JsonParser.parseString(text).getAsJsonArray();
+                String best = null;
+                for (com.google.gson.JsonElement el : arr) {
+                    final com.google.gson.JsonObject o = el.getAsJsonObject();
+                    final String v = o.has("version") ? o.get("version").getAsString() : "";
+                    if (v.isEmpty()) continue;
+                    if (best == null || compareVersion(v, best) > 0) best = v;
+                }
+                return best;
+            } else {
+                // NeoForge：版本号形如 21.1.267，与 MC 1.21.1 的映射是 1.21.1 → 21.1
+                // 这里直接列出全部再筛前缀，最稳。
+                final String url = "https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml";
+                final String xml = NetworkUtils.doGet(NetworkUtils.toURL(url));
+                if (xml == null || xml.isEmpty()) return null;
+                final String[] parts = mc.split("\\.");
+                if (parts.length < 2) return null;
+                final String prefix = parts[1] + ".";   // 1.21.x → "21."
+                String best = null;
+                final java.util.regex.Matcher m = java.util.regex.Pattern
+                        .compile("<version>([^<]+)</version>").matcher(xml);
+                while (m.find()) {
+                    final String v = m.group(1);
+                    if (!v.startsWith(prefix)) continue;
+                    if (best == null || compareVersion(v, best) > 0) best = v;
+                }
+                return best;
+            }
+        } catch (Throwable t) {
+            android.util.Log.w("ModpackInstall", "查最新 " + family + " 版本失败: " + t);
+            return null;
+        }
+    }
+
+    /** 简单的点分版本比较，a>b 返回正数。 */
+    private static int compareVersion(String a, String b) {
+        final String[] pa = a.split("[.\\-]");
+        final String[] pb = b.split("[.\\-]");
+        final int n = Math.min(pa.length, pb.length);
+        for (int i = 0; i < n; i++) {
+            try {
+                final int x = Integer.parseInt(pa[i].replaceAll("[^0-9]", ""));
+                final int y = Integer.parseInt(pb[i].replaceAll("[^0-9]", ""));
+                if (x != y) return x - y;
+            } catch (Throwable ignored) {
+                final int c = pa[i].compareTo(pb[i]);
+                if (c != 0) return c;
+            }
+        }
+        return pa.length - pb.length;
+    }
+
+    /** 递归复制目录（跨设备 rename 失败时的兜底）。 */
+    private static void copyDirRecursively(File src, File dst) throws java.io.IOException {
+        if (src == null || !src.exists()) return;
+        if (src.isDirectory()) {
+            if (!dst.exists() && !dst.mkdirs()) {
+                throw new java.io.IOException("建不了目录 " + dst);
+            }
+            final File[] kids = src.listFiles();
+            if (kids != null) {
+                for (File k : kids) {
+                    if (k != null) copyDirRecursively(k, new File(dst, k.getName()));
+                }
+            }
+        } else {
+            copyFile(src, dst);
+        }
+    }
+
+    /** 复制单个文件。 */
+    private static void copyFile(File src, File dst) throws java.io.IOException {
+        java.io.InputStream in = null;
+        java.io.OutputStream out = null;
+        try {
+            in = new java.io.FileInputStream(src);
+            out = new java.io.FileOutputStream(dst);
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            out.flush();
+        } finally {
+            if (in != null) try { in.close(); } catch (Throwable ignored) {}
+            if (out != null) try { out.close(); } catch (Throwable ignored) {}
+        }
     }
 }

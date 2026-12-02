@@ -33,6 +33,9 @@ import com.qcl.launcher.launcher.uis.jar.JarLauncherUI;
 import com.qcl.launcher.launcher.uis.main.MainUI;
 // ★ 1.5.0 新增：多人联机二级页面（照 FCL 的 MultiplayerUI 重做）
 import com.qcl.launcher.launcher.uis.multiplayer.MultiplayerUI;
+import com.qcl.launcher.launcher.uis.server.ServerConsoleUI;
+import com.qcl.launcher.launcher.uis.server.ServerCrashUI;
+import com.qcl.launcher.launcher.uis.server.ServerUI;
 import com.qcl.launcher.launcher.uis.universal.setting.SettingUI;
 
 import java.util.ArrayList;
@@ -53,6 +56,24 @@ public class UIManager {
 
     // ★ 1.5.0 新增：多人联机页（不再是一个小弹窗）
     public MultiplayerUI multiplayerUI;
+
+    /**
+     * ★ 1.6.6 新增：**服务端（开服）页面**。
+     *
+     * <p>QCL 原来只能启动客户端，这一页让玩家在本机开 Minecraft 服务端。
+     * 页面本身只负责界面，真正的进程管理在 {@code launcher.server.ServerRuntime}。
+     *
+     * <p>★ 为什么挂在 UIManager 而不是弹窗：开服需要**常驻**看控制台、
+     * 启停要能来回切页（玩家会去改设置再加内存），弹窗一关就没了。
+     * 这与 1.5.0 把「联机」从小弹窗提成二级页是同一个理由。
+     */
+    public ServerUI serverUI;
+
+    /** ★ 1.6.6：服务端控制台页（看日志 + 发命令）。 */
+    public ServerConsoleUI serverConsoleUI;
+
+    /** ★ 1.6.6：服务端崩溃日志查看页。 */
+    public ServerCrashUI serverCrashUI;
 
     public ModUpdateUI modUpdateUI;
     public PackMcManagerUI packMcManagerUI;
@@ -94,6 +115,11 @@ public class UIManager {
         // ★ 1.5.0 新增页面
         multiplayerUI = new MultiplayerUI(context, activity);
 
+        // ★ 1.6.6 新增：服务端（开服）页
+        serverUI = new ServerUI(context, activity);
+        serverConsoleUI = new ServerConsoleUI(context, activity);
+        serverCrashUI = new ServerCrashUI(context, activity);
+
         modUpdateUI = new ModUpdateUI(context, activity);
         packMcManagerUI = new PackMcManagerUI(context, activity);
         exportWorldUI = new ExportWorldUI(context, activity);
@@ -127,6 +153,14 @@ public class UIManager {
 
         // ★ 1.5.0 新增页面
         multiplayerUI.onCreate();
+
+        // ★★★ 1.6.6：服务端两页的 onCreate 必须显式调用 ——
+        //   本类只在构造里 new 出对象，**不会自动调 onCreate**（见上面 27 个页面的写法）。
+        //   漏掉这两行的后果：ServerUI.serverUI 字段永远是 null，
+        //   onStart() 里的 `if (serverUI != null)` 永不成立 → 页面永远不显示。
+        serverUI.onCreate();
+        serverConsoleUI.onCreate();
+        serverCrashUI.onCreate();
 
         modUpdateUI.onCreate();
         packMcManagerUI.onCreate();
@@ -166,6 +200,12 @@ public class UIManager {
                 settingUI,
                 labUI,
                 multiplayerUI,
+                // ★ 1.6.6：服务端两页也要进 mainUIs —— 这个数组是
+                //   onPause/onResume/onActivityResult 的广播目标，
+                //   不进来就收不到生命周期回调（控制台的 tail 会一直在后台跑）。
+                serverUI,
+                serverConsoleUI,
+                serverCrashUI,
                 installGameUI,
                 downloadForgeUI,
                 downloadNeoForgeUI,

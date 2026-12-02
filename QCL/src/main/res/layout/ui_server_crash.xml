@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ★ 1.6.6：服务端崩溃日志查看页。
+
+  结构：
+    顶部：崩溃原因摘要（红字，一眼看到「死在哪」）
+    中部：完整日志（可滚动，等宽字体）
+    底部：复制全文 / 分享文件 / 返回
+
+  ★ 为什么要有「复制全文」和「分享文件」两个按钮：
+    玩家报 bug 时需要把日志给服主/开发者看。
+      · 复制全文 → 粘到 QQ 私聊里（短日志更方便）
+      · 分享文件 → 长日志走文件，不会在群里刷屏（和崩溃页同样的处理）
+-->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/ui_server_crash"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="16dp"
+    android:visibility="gone">
+    <!-- ↑ 必须初始 gone，理由见 ui_server.xml（二级页面都要默认不可见） -->
+
+    <TextView
+        android:id="@+id/server_crash_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/server_ui_crash_title"
+        android:textSize="17sp"
+        android:textStyle="bold"
+        android:textColor="?android:attr/textColorPrimary" />
+
+    <TextView
+        android:id="@+id/server_crash_reason"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:textSize="13sp"
+        android:textColor="#C62828" />
+
+    <TextView
+        android:id="@+id/server_crash_log"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginTop="10dp"
+        android:background="#1A000000"
+        android:padding="10dp"
+        android:scrollbars="vertical"
+        android:textSize="11sp"
+        android:typeface="monospace"
+        android:textColor="?android:attr/textColorPrimary"
+        android:text="@string/server_ui_console_empty" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/server_crash_copy"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/server_ui_crash_copy" />
+
+        <Button
+            android:id="@+id/server_crash_share"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="8dp"
+            android:text="@string/server_ui_crash_share" />
+
+        <Button
+            android:id="@+id/server_crash_back"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="8dp"
+            android:text="@string/server_ui_crash_back" />
+    </LinearLayout>
+
+</LinearLayout>

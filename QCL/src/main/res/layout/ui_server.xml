@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ★ 1.6.6：服务端页面布局。
+
+  结构与 LabUI / MultiplayerUI 保持一致：根 LinearLayout 由 UIManager 插入到
+  主界面的内容区里，页面自己不做标题栏（标题栏由 MainUI 负责）。
+
+  三个区：
+    ① 顶部：新建服务端卡片（选核心 + 选版本）
+    ② 中部：已建服务端列表（RecyclerView，由 ServerListAdapter 填充）
+    ③ 底部：选中服务端后的操作区（启动 / 停止 / 控制台入口）
+
+  ★ 所有文字走 strings.xml，不要在这里硬编码中文 ——
+    QCL 有 values / values-zh 两套，硬编码会让英文用户看到中文。
+-->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/ui_server"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="16dp"
+    android:visibility="gone">
+    <!-- ↑★★★ 1.6.6 修正：**必须初始 gone**。
+         漏了这一个属性 → 这个面板默认 VISIBLE，于是它叠在**每一个**页面上
+         （群友截图里「每页都有创建服务器」就是这个原因）。
+         对照：ui_lab.xml 用 gone、ui_multiplayer.xml 用 invisible，
+         凡是「由 UIManager 切换的二级页面」都必须默认不可见。 -->
+
+    <!-- ① 新建服务端 -->
+    <!-- ★ 1.6.6 UI 统一：卡片底板改用 @drawable/qcl_nav_panel_card，
+         与「多人联机」「账号卡片」「版本行」完全一致（半透明圆角 + 按下态）。
+         原来用的是 ?android:attr/selectableItemBackground，那只是**点击波纹**，
+         没有底色也没有圆角 —— 所以看起来像一块没做完的塑料板。 -->
+    <LinearLayout
+        android:id="@+id/server_card_new"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp"
+        android:background="@drawable/qcl_nav_panel_card"
+        android:clickable="true"
+        android:focusable="true">
+
+        <TextView
+            android:id="@+id/server_new_title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/server_ui_new_title"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:textColor="?android:attr/textColorPrimary" />
+
+        <TextView
+            android:id="@+id/server_new_desc"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/server_ui_new_desc"
+            android:textSize="12sp"
+            android:textColor="?android:attr/textColorSecondary" />
+    </LinearLayout>
+
+    <!-- ② 服务端列表 -->
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:layout_marginBottom="4dp"
+        android:text="@string/server_ui_list_title"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:textColor="?android:attr/textColorPrimary" />
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/server_list"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <!-- 空列表提示 -->
+    <TextView
+        android:id="@+id/server_list_empty"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:text="@string/server_ui_list_empty"
+        android:textSize="13sp"
+        android:textColor="?android:attr/textColorSecondary"
+        android:visibility="gone" />
+
+    <!-- ③ 操作区 -->
+    <!-- ★ 1.6.6 UI 统一：按钮原来是裸 <Button>，吃系统默认灰色实心方块（无圆角），
+         和全站其他按钮（qcl_button_gray：透明底 + 12dp 圆角 + 按下高亮）完全不是一套，
+         并排在「启动游戏」旁边就显得像临时拼上去的塑料件。
+         这里统一换成 qcl_button_gray，并把文字色压到次色，与二级页面一致。 -->
+    <LinearLayout
+        android:id="@+id/server_action_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <Button
+            android:id="@+id/server_btn_start"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/qcl_button_gray"
+            android:textColor="@color/colorPureWhite"
+            android:textAllCaps="false"
+            android:text="@string/server_ui_start" />
+
+        <Button
+            android:id="@+id/server_btn_stop"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/qcl_button_gray"
+            android:textColor="@color/colorPureWhite"
+            android:textAllCaps="false"
+            android:text="@string/server_ui_stop"
+            android:enabled="false" />
+
+        <Button
+            android:id="@+id/server_btn_console"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/qcl_button_gray"
+            android:textColor="@color/colorPureWhite"
+            android:textAllCaps="false"
+            android:text="@string/server_ui_console" />
+
+        <!-- ★ 1.6.6：删除服务器（用户反馈「建过的服务器没法删」） -->
+        <Button
+            android:id="@+id/server_btn_delete"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="@drawable/qcl_button_gray"
+            android:textColor="@color/colorPureWhite"
+            android:textAllCaps="false"
+            android:text="@string/server_ui_delete" />
+
+        <!-- ★ 1.6.6：内网穿透入口。
+             tunnel/ 包里 13 个后端（STUN 打洞 / bore / 自建 frps / 樱花 frp /
+             魅 frp / EasyTier）早就写好了，但一直没有入口能点到 ——
+             公告里承诺的「5 种穿透」点不出来就是这个原因。 -->
+        <Button
+            android:id="@+id/server_btn_tunnel"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="@drawable/qcl_button_gray"
+            android:textColor="@color/colorPureWhite"
+            android:textAllCaps="false"
+            android:text="@string/server_ui_tunnel" />
+    </LinearLayout>
+
+</LinearLayout>

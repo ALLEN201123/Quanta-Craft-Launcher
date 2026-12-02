@@ -48,6 +48,21 @@ class SkinViewer @JvmOverloads constructor(
     private var secondaryPointerId = 0
     private var pinchStartDistance = 0.0
     private var pinchStartScale = 1f
+
+    // ★ 1.6.6：双指点击（照 FCL SkinViewer 的 onTwoFingerTap）——
+    //   FCL 用「两指同时按一下」打开动画选择窗，这里保持一致。
+    private var twoFingerGesture = false
+    private var twoFingerMoved = false
+    private var twoFingerDownTime = 0L
+
+
+    /** 双指点击回调（打开动画选择弹窗用）。 */
+    var onTwoFingerTap: (() -> Unit)? = null
+
+    /** Java 侧入口：设置双指点击回调。 */
+    fun setOnTwoFingerTap(listener: Runnable?) {
+        onTwoFingerTap = if (listener == null) null else ({ listener.run() })
+    }
     private var lastTapTime = 0L
     private var lastTapX = 0f
     private var lastTapY = 0f
@@ -113,12 +128,39 @@ class SkinViewer @JvmOverloads constructor(
                         lastTapY = y
                     }
                 }
+                if (event.action == MotionEvent.ACTION_DOWN) {
+                    // ★ 1.6.6：用 postDelayed 判定长按 ——
+                    //   不能靠 ACTION_MOVE：手指按住不动时系统**不会**持续发 MOVE，
+                    //   靠 MOVE 检查永远等不到超时。
+                    longPressFired = false
+                    longPressDownX = event.rawX
+                    longPressDownY = event.rawY
+                    postDelayed(longPressRunnable, LONG_PRESS_MS)
+                    // ★ 1.6.6：按下去就先压一下（照 FCL 的 squashTap）——
+                    //   玩家点人物时，模型像有弹性似的被按下去再弹回来。
+                    //   ★ 不加「是否可能双击」的判断：FCL 也是按下即压，
+                    //     双击时压两次反而更像「连续戳了两下」，手感更对。
+                    renderer?.squashTap()
+                }
                 if (event.action == MotionEvent.ACTION_MOVE) {
+                    // ★ 1.6.6：手指一旦移动超过阈值，取消长按（这变成拖拽旋转了）
+                    val mdx = event.rawX - longPressDownX
+                    val mdy = event.rawY - longPressDownY
+                    if (mdx * mdx + mdy * mdy > touchSlop * touchSlop * 4) {
+                        removeCallbacks(longPressRunnable)
+                    }
                     renderer?.rotateStep((x - previousX) / density, (y - previousY) / density)
                 }
                 previousX = x
                 previousY = y
             } else if (event.pointerCount == 2) {
+                // ★ 1.6.6：双指点击检测（照 FCL）——
+                //   两指几乎同时按下、且没有移动 → 判定为 tap，不当作缩放。
+                if (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
+                    twoFingerGesture = true
+                    twoFingerMoved = false
+                    twoFingerDownTime = event.eventTime
+                }
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN ->
                         primaryPointerId = event.getPointerId(event.actionIndex)
@@ -133,6 +175,18 @@ class SkinViewer @JvmOverloads constructor(
                         pinchStartScale = renderer?.getScale() ?: 1f
                     }
 
+                    MotionEvent.ACTION_POINTER_UP,
+                    MotionEvent.ACTION_UP -> {
+                        // ★ 1.6.6：双指几乎同时按下、且没移动过 → 判定为「双指点击」
+                        //   时间窗与位移判定照 FCL：300ms 内、位移未超 touchSlop。
+                        if (twoFingerGesture && !twoFingerMoved &&
+                            event.eventTime - twoFingerDownTime < TWO_FINGER_TAP_INTERVAL
+                        ) {
+                            onTwoFingerTap?.invoke()
+                        }
+                        twoFingerGesture = false
+                    }
+
                     MotionEvent.ACTION_MOVE -> {
                         val deltaX = event.getX(event.findPointerIndex(primaryPointerId)) -
                                 event.getX(event.findPointerIndex(secondaryPointerId))
@@ -140,12 +194,20 @@ class SkinViewer @JvmOverloads constructor(
                                 event.getY(event.findPointerIndex(secondaryPointerId))
                         val distance = sqrt((deltaX * deltaX + deltaY * deltaY).toDouble())
                         val delta = (distance - pinchStartDistance).toFloat()
+                        // 双指移动过 → 不再是 tap，按缩放处理
+                        if (kotlin.math.abs(delta) > touchSlop) {
+                            twoFingerMoved = true
+                        }
                         val diagonal = sqrt((width * width + height * height).toDouble()).toFloat()
                         renderer?.setScale(pinchStartScale + delta / diagonal)
                     }
                 }
             }
         } catch (_: Throwable) {
+        }
+        // 抬手后取消未触发的长按
+        if (event.action == MotionEvent.ACTION_UP || event.action == MotionEvent.ACTION_CANCEL) {
+            removeCallbacks(longPressRunnable)
         }
         return true
     }
@@ -343,7 +405,29 @@ class SkinViewer @JvmOverloads constructor(
         frameCallback?.let { choreographer?.removeFrameCallback(it) }
     }
 
+    // ★ 1.6.6：长按检测（按住 500ms 不动 → 算长按）。
+    //   FCL 用双指点击；但模拟器/单指操作时双指不好触发，
+    //   所以额外支持长按 —— 两条路都能打开动作面板。
+    private var longPressFired = false
+    private var longPressDownX = 0f
+    private var longPressDownY = 0f
+
+    /** 长按触发的动作：与双指点击走同一个回调（打开动作面板）。 */
+    private val longPressRunnable = Runnable {
+        if (!longPressFired) {
+            longPressFired = true
+            onTwoFingerTap?.invoke()
+        }
+    }
+
+
     companion object {
+    /** 双指点击的时间窗（毫秒），照 FCL 的 TAP_INTERVAL。 */
+        private const val TWO_FINGER_TAP_INTERVAL = 300L
+
+        /** 长按判定阈值（毫秒）。500ms 与系统长按一致。 */
+        private const val LONG_PRESS_MS = 500L
+
         private const val DOUBLE_TAP_INTERVAL = 300L
 
         /** 帧率上限 60fps 的帧间隔（略低于 16.67ms，容忍 vsync 时间戳抖动） */

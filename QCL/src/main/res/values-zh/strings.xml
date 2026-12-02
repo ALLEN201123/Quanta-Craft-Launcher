@@ -1377,4 +1377,50 @@
     <!-- ★ 1.5.8：公告正文折叠 -->
     <string name="qcl_announcement_expand">展开全文</string>
     <string name="qcl_announcement_collapse">收起</string>
+
+    <!-- ===== 1.6.6：服务端（开服） ===== -->
+    <string name="server_ui_new_title">创建服务器</string>
+    <string name="server_ui_new_desc">选一个核心和游戏版本。服务端跑在本机上，运行期间请保持应用在前台。</string>
+    <string name="server_ui_list_title">我的服务器</string>
+    <string name="server_ui_list_empty">还没有服务器。点上面的卡片创建一个。</string>
+    <string name="server_ui_start">启动</string>
+    <string name="server_ui_stop">停止</string>
+    <string name="server_ui_console">控制台</string>
+    <string name="server_ui_core">服务端核心</string>
+    <string name="server_ui_version">游戏版本</string>
+    <string name="server_ui_name">服务器名称</string>
+    <string name="server_ui_create">创建</string>
+    <string name="server_ui_downloading">正在下载 {0}</string>
+    <string name="server_ui_installing">正在准备文件</string>
+    <string name="server_ui_started">服务器已启动</string>
+    <string name="server_ui_stopped">服务器已停止</string>
+    <string name="server_ui_running">运行中</string>
+    <string name="server_ui_not_running">已停止</string>
+    <string name="server_ui_need_java">没有可用的 Java 运行环境。请先到设置里安装一个。</string>
+    <string name="server_ui_port_hint">端口</string>
+    <string name="server_ui_motd_hint">服务器描述</string>
+    <string name="server_ui_online_mode">正版验证</string>
+    <string name="server_ui_max_players">最大人数</string>
+    <string name="server_ui_delete">删除服务器</string>
+    <string name="server_ui_delete_confirm">删除这个服务器和它的所有世界文件？此操作无法撤销。</string>
+    <string name="server_ui_console_title">服务器控制台</string>
+    <string name="server_ui_console_empty">还没有输出。</string>
+    <string name="server_ui_download_failed">下载失败：{0}</string>
+    <string name="server_ui_emulator_warning">不建议在模拟器上开服 —— 内存和 CPU 都受限。</string>
+
+    <!-- 1.6.6：服务端入口（在联机页里） -->
+    <string name="server_ui_entry_title">开服务器</string>
+    <string name="server_ui_entry_desc">在这台手机上跑一个 Minecraft 服务端</string>
+
+    <!-- 1.6.6：服务端崩溃 -->
+    <string name="server_ui_crashed">已崩溃</string>
+    <string name="server_ui_crash_title">服务端崩溃日志</string>
+    <string name="server_ui_crash_copy">复制全文</string>
+    <string name="server_ui_crash_share">分享文件</string>
+    <string name="server_ui_crash_back">返回</string>
+    <string name="server_ui_show_snapshots">显示快照与远古版本</string>
+    <string name="drawer_menu_panel_color">菜单面板颜色</string>
+    <string name="drawer_menu_panel_opacity">面板不透明度</string>
+    <string name="drawer_menu_panel_corner">面板圆角</string>
+    <string name="server_ui_tunnel">内网穿透</string>
 </resources>

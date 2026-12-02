@@ -65,4 +65,11 @@
         <item name="android:textColor">@color/colorPureBlack</item>
         <item name="android:textSize">11sp</item>
     </style>
+
+    <!-- ★ 1.6.6：服务端宿主页专用主题（夜间同款，去全屏）。 -->
+    <style name="Theme.QCL.ServerHost" parent="Theme.HelloMinecraftLauncherPocketEdition">
+        <item name="android:windowFullscreen">false</item>
+        <item name="android:windowTranslucentNavigation">false</item>
+        <item name="android:windowTranslucentStatus">false</item>
+    </style>
 </resources>

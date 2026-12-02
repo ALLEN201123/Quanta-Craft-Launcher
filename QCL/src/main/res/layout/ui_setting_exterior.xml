@@ -408,40 +408,12 @@
                     android:layout_height="1px"
                     android:background="@color/colorDarkGray"/>
 
-                <!-- ★★★ 1.5.0：3D 人物的**动作**选择（用户：「只有走路动作，能不能添加更多」）。
-                     · 只在「显示人物模型」打开时才有意义 → Java 侧会跟着显隐这整行。
-                     · 5 个动作：站立 / 走路 / 跑步 / 旋转 / 挥手。
-                     · 用 Spinner（与主题色下拉同款，工程里已有 ThemeColorSpinnerAdapter 那套写法）。 -->
-                <LinearLayout
-                    android:id="@+id/account_model_anim_row"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:padding="15dp">
-
-                    <TextView
-                        android:singleLine="true"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/exterior_setting_account_model_anim"
-                        android:textColor="@color/colorPureBlack"
-                        android:textSize="@dimen/text_size_middle"
-                        android:layout_gravity="center"/>
-
-                    <View
-                        android:layout_width="0dp"
-                        android:layout_height="0dp"
-                        android:layout_weight="1"/>
-
-                    <Spinner
-                        android:id="@+id/spinner_account_model_anim"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_gravity="center"
-                        android:entries="@array/account_model_anim_entries"
-                        android:minWidth="120dp"/>
-
-                </LinearLayout>
+                  <!-- ★ 1.6.6：3D 人物动作选择**已从这里移除**。
+                       原因：动作现在统一在**主界面双指点击人物**弹出的窗口里选
+                       （照 FCL 的 AnimationDialog），设置页不再重复提供一个入口 ——
+                       两处并存会让玩家困惑「到底哪个才算数」，也容易一个改了另一个没改。
+                       原下拉用的 @array/account_model_anim_entries 保留（有其他引用），
+                       但不再在界面上出现。 -->
 
                 <LinearLayout
                     android:layout_width="match_parent"

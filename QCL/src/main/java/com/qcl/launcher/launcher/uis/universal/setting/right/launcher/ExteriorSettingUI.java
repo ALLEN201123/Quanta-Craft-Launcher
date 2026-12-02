@@ -212,8 +212,10 @@ CompoundButton.OnCheckedChangeListener {
         this.showAccountModelSwitch = (SwitchCompat)this.activity.findViewById(R.id.switch_show_account_model);
         this.transBgSwitch = (SwitchCompat)this.activity.findViewById(R.id.switch_transparent_bg);
         // ★ 1.5.0：3D 人物动作（站立/走路/跑步/旋转/挥手）
-        this.accountModelAnimSpinner = (Spinner)this.activity.findViewById(R.id.spinner_account_model_anim);
-        this.accountModelAnimRow = (LinearLayout)this.activity.findViewById(R.id.account_model_anim_row);
+        // ★ 1.6.6：动作下拉已从设置页移除 —— 现在统一在**主界面双指点击人物**
+        //   弹出的选择窗里选（照 FCL 的 AnimationDialog）。
+        //   这两行随之删掉：控件不存在，findViewById 只会返回 null，
+        //   留着反而让后面那些 if (x != null) 成为永远不成立死代码。
         this.fullscreenSetting = (LinearLayout)this.activity.findViewById(R.id.fullscreen_layout);
         this.defaultRadio = (RadioButton)this.activity.findViewById(R.id.select_bg_default);
         this.classicRadio = (RadioButton)this.activity.findViewById(R.id.select_bg_classic);
@@ -344,7 +346,6 @@ CompoundButton.OnCheckedChangeListener {
             this.layoutNewRadio.setOnCheckedChangeListener((CompoundButton.OnCheckedChangeListener)this);
         }
         // ★ 1.5.0：动作下拉的监听**最后**注册（回填在前面已完成，避免一进页面就回调）
-        this.registerAccountModelAnimListener();
         this.selectBgPath.setOnClickListener((View.OnClickListener)this);
         this.editBgPath.addTextChangedListener(new TextWatcher(){
 
@@ -404,16 +405,7 @@ CompoundButton.OnCheckedChangeListener {
         //   ★ 回填必须放在 setOnItemSelectedListener **之前**，否则一进页面就触发一次
         //     onItemSelected、把当前值又写回去（虽然值相同，但会多做一次无谓的磁盘写入）。
         //     ⇒ 所以这里只回填，监听在下面 registerAnimListener() 里注册。
-        if (this.accountModelAnimSpinner != null) {
-            int anim = this.activity.launcherSetting.accountModelAnim;
-            // ★ 1.5.0：老 MinecraftSkinRenderer（连同 GameCharacter）已删除，
-            //   这里只用字面量做范围校验（下拉仍是 0~5：待机/走/跑/转/挥手/点头）。
-            if (anim < 0 || anim > 5) {
-                anim = 0;
-            }
-            this.accountModelAnimSpinner.setSelection(anim);
-        }
-        this.applyAccountModelAnimEnabled(this.activity.launcherSetting.showAccountModel);
+        // ★ 1.6.6：动作下拉已移除，回填与联动都不再需要（见 findViewById 处注释）。
         // ★★★ 1.5.0：草方块开关移除后，「背景透明度」的同步必须独立出来 ——
         //   它原来被错误地塞在 grassUiSwitch 的分支里（草方块开关为 null 就永远不会同步），
         //   所以删草方块时必须把这段搬出来，否则这个开关会一直显示错的状态。
@@ -1185,15 +1177,14 @@ CompoundButton.OnCheckedChangeListener {
      *
      * @param enabled 「显示人物模型」开关是否打开
      */
+    /**
+     * ★ 1.6.6：动作下拉已从设置页移除，此方法保留为空实现。
+     *
+     * <p>保留签名是因为「显示人物模型」开关的回调里还在调它 ——
+     * 与其回头删调用点，不如让它什么都不做：控件都没了，也就没有「可用性」要联动。
+     */
     private void applyAccountModelAnimEnabled(boolean enabled) {
-        if (this.accountModelAnimSpinner != null) {
-            this.accountModelAnimSpinner.setEnabled(enabled);
-            // 置灰时用半透明表达「不可选」，比只 setEnabled 更直观
-            this.accountModelAnimSpinner.setAlpha(enabled ? 1.0f : 0.4f);
-        }
-        if (this.accountModelAnimRow != null) {
-            this.accountModelAnimRow.setAlpha(enabled ? 1.0f : 0.4f);
-        }
+        // 动作选择已搬到主界面（双指点击人物），设置页不再有对应控件
     }
 
     /**

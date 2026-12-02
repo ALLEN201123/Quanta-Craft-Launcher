@@ -954,6 +954,45 @@ private void applyCachedVersionName() {
                             android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
                             android.widget.LinearLayout.LayoutParams.MATCH_PARENT));
             skinViewer.setRenderer(gltfRenderer, context.getResources().getDisplayMetrics().density);
+
+            // ★★★ 1.6.6：双指点击人物 → 打开动作选择窗（照 FCL 的
+            //   skinViewer.setOnTwoFingerTap + AnimationDialog）。
+            //   FCL 就是这么做的：不是长按、也不是单击，而是**两指同时按一下**。
+            skinViewer.setOnTwoFingerTap(new Runnable() {
+                @Override
+                public void run() {
+                    final com.qcl.launcher.skin.gltf.SkinRenderer r = gltfRenderer;
+                    com.qcl.launcher.launcher.dialogs.account.AnimationPickerDialog.show(
+                            context,
+                            r == null ? null : r.getAnimationId(),
+                            r == null || r.getSolidLayerEnabled(),
+                            new com.qcl.launcher.launcher.dialogs.account.AnimationPickerDialog.OnPick() {
+                                @Override
+                                public void onPick(String id) {
+                                    try {
+                                        if (r != null) {
+                                            r.playAnimation(id);
+                                        }
+                                        com.qcl.launcher.skin.gltf.SkinAnimations.save(context, id);
+                                    } catch (Throwable ignored) {
+                                    }
+                                }
+                            },
+                            new kotlin.jvm.functions.Function1<Boolean, kotlin.Unit>() {
+                                @Override
+                                public kotlin.Unit invoke(Boolean on) {
+                                    try {
+                                        if (r != null) {
+                                            r.setSolidLayerEnabled(on);
+                                        }
+                                    } catch (Throwable ignored) {
+                                    }
+                                    return kotlin.Unit.INSTANCE;
+                                }
+                            }
+                    );
+                }
+            });
             // ★ 用户选的动画
             try {
                 gltfRenderer.playAnimation(animClipFromIndex());

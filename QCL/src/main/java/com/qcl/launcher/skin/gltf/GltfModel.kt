@@ -28,6 +28,16 @@ class GltfModel private constructor() {
     /** 层级节点：rest 姿势 + clip 采样写入的运行时姿势 */
     inner class Node internal constructor(val name: String?) {
         val children = ArrayList<Node>()
+
+        /** ★ 1.6.6：按名字找骨骼（程序化动画用），递归整棵层级树。 */
+        fun findBoneByName(target: String): Node? {
+            if (name == target) return this
+            for (c in children) {
+                val r = c.findBoneByName(target)
+                if (r != null) return r
+            }
+            return null
+        }
         var meshes: List<GltfMesh> = emptyList()
 
         // rest 姿势（像素单位，含居中平移与部件抬高）
@@ -59,6 +69,17 @@ class GltfModel private constructor() {
             localMatrix[15] = 1f
         }
     }
+
+    /**
+     * ★ 1.6.6：按名字找骨骼（程序化动画用）。
+     *
+     * <p>直接用 {@code nodes} 这个**扁平列表**（parse 时建立的，含全部节点），
+     * 不必递归 children —— 既省事，也绕开 inner class 的可见性判定。
+     */
+    fun findBone(target: String): Node? =
+        nodes.firstOrNull { it.name == target }
+
+
 
     /** 网格（单个 primitive）：顶点位置/UV/索引 VBO，惰性上传 */
     inner class GltfMesh internal constructor(
@@ -394,6 +415,43 @@ class GltfModel private constructor() {
     }
 
     // ---- 姿势与绘制辅助 ----
+
+    /**
+     * ★ 1.6.6：重新计算整棵骨骼树的 worldMatrix。
+     *
+     * <p><b>为什么必须暴露这个</b>：程序化动画（{@link GltfPose#apply}）改的是
+     * {@code localMatrix}，但绘制用的是 {@code worldMatrix}
+     * （{@link #computeWorldRecursive} 累积出来的）。
+     * {@code update()} 里只在 clip 采样后算一次 worldMatrix，
+     * 之后 proc 再改 localMatrix 就**完全不影响画面** ——
+     * 这正是「公式全对、动作全错」的根因。
+     *
+     * <p>所以 proc 改完姿态必须调一次这个。
+     */
+    /**
+     * ★★★ 1.6.6：**绕过层级继承**，直接用给定的节点矩阵覆盖 worldMatrix。
+     *
+     * <h2>为什么需要这个</h2>
+     * FCL 的 {@code PlayerModel} 是**平级**模型：每个部件（头/身/臂/腿/披风）
+     * 各自持有 pos 与 rotation，{@code drawPart()} 用
+     * {@code wrapper × T(pos) × Rx × Ry × Rz} 独立算矩阵 —— **部件之间没有继承**。
+     *
+     * <p>QCL 的 glTF 是**层级**的（Orbit → Body → Head/Arm/Cape，腿是 Body 兄弟）。
+     * 之前我用「局部 = inv(父) × 绝对」去近似，边界情况（比如 Body 大角度前倾
+     * 同时手臂高举）会算歪 —— 实测挥手时手摸到脑袋、举手跑时手臂穿头。
+     *
+     * <p>现在改成**完全照 FCL**：跳过层级，直接给每个部件写绝对矩阵。
+     * 这就是 FCL 的做法，不存在近似误差。
+     */
+    fun applyFlatWorld(writer: (Node, FloatArray) -> Unit) {
+        for (n in nodes) {
+            writer(n, n.worldMatrix)
+        }
+    }
+
+    fun recomputeWorld() {
+        computeWorldMatrices()
+    }
 
     private fun computeWorldMatrices() {
         for (root in rootNodes) {

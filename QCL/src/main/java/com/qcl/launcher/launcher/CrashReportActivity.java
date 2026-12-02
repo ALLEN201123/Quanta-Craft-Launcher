@@ -113,12 +113,63 @@ public class CrashReportActivity extends Activity {
         share.setTextColor(Color.WHITE);
         final String shareText = crashText;
         share.setOnClickListener(v -> {
+            // ★★★ 1.6.6：**改成分享文件，不再直接甩整段文本**。
+            //
+            //   为什么改：原来是把整份崩溃日志塞进 EXTRA_TEXT 发出去 ——
+            //   崩溃日志动辄几十行，粘到 QQ 群里会刷屏一大片，
+            //   既难看又打断别人说话（用户实测指出）。
+            //
+            //   现在：先写成一个 .txt 文件，然后用 EXTRA_STREAM 分享。
+            //   发给别人时是一个「文件卡片」，点开才看到内容，不刷屏。
+            //
+            //   ★ 兼容性：部分应用（尤其老版本 IM）不认 EXTRA_STREAM，
+            //   所以 **同时** 附上 EXTRA_TEXT 的一份短摘要（不是全文），
+            //   保证那些应用仍能分享出可读内容。
             try {
-                Intent send = new Intent(Intent.ACTION_SEND);
-                send.setType("text/plain");
-                send.putExtra(Intent.EXTRA_TEXT, "QCL 崩溃日志\n\n" + shareText);
+                final java.io.File f = writeCrashLogFile(shareText);
+                final Intent send = new Intent(Intent.ACTION_SEND);
+                if (f != null) {
+                    // ★ authority 必须与 FilePicker 模块里注册的那个一致：
+                    //   FilePicker/res/values/strings.xml →
+                    //   <string name="filebrowser_provider">com.qcl.launcher.filepicker.provider</string>
+                    //   复用它而不是新建 provider —— 新建会跟 FilePicker 的
+                    //   <provider> 撞 authority，manifest 合并直接失败（试过）。
+                    //   好在它的 provider_paths.xml 里有
+                    //   <cache-path path="."/>，已经覆盖整个 cache 目录，
+                    //   我们的 crash-logs/ 正好在里面，不用改任何 xml。
+                    final android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(
+                            this,
+                            "com.qcl.launcher.filepicker.provider",
+                            f);
+                    send.setType("text/plain");
+                    send.putExtra(Intent.EXTRA_STREAM, uri);
+                    send.putExtra(Intent.EXTRA_SUBJECT, "QCL 崩溃日志");
+                    // 给不支持 STREAM 的应用留一份**简短**摘要，避免整段刷屏
+                    send.putExtra(Intent.EXTRA_TEXT, shortSummary(shareText, f.getName()));
+                    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                } else {
+                    // 落盘失败才退回纯文本（此时也截断，别刷屏）
+                    send.setType("text/plain");
+                    send.putExtra(Intent.EXTRA_SUBJECT, "QCL 崩溃日志");
+                    send.putExtra(Intent.EXTRA_TEXT, shortSummary(shareText, null));
+                }
                 startActivity(Intent.createChooser(send, "分享崩溃日志"));
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                // 连 FileProvider 都不可用时，最后兜底：仍然做成文件走普通流
+                try {
+                    final java.io.File f = writeCrashLogFile(shareText);
+                    final Intent send = new Intent(Intent.ACTION_SEND);
+                    send.setType("text/plain");
+                    if (f != null) {
+                        send.putExtra(Intent.EXTRA_STREAM, android.net.Uri.fromFile(f));
+                        send.putExtra(Intent.EXTRA_SUBJECT, "QCL 崩溃日志");
+                        send.putExtra(Intent.EXTRA_TEXT, shortSummary(shareText, f.getName()));
+                    } else {
+                        send.putExtra(Intent.EXTRA_TEXT, shortSummary(shareText, null));
+                    }
+                    startActivity(Intent.createChooser(send, "分享崩溃日志"));
+                } catch (Throwable ignored) {
+                }
             }
         });
         buttons.addView(share, new LinearLayout.LayoutParams(
@@ -184,5 +235,74 @@ public class CrashReportActivity extends Activity {
 
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    /**
+     * ★ 1.6.6：把崩溃日志写成文件，返回文件对象（失败返回 null）。
+     *
+     * <p>写进 {@code getCacheDir()/crash-logs/} —— 与
+     * {@code res/xml/qcl_file_paths.xml} 里声明的 {@code cache-path} 对应。
+     *
+     * <p>★ 文件名带时间戳：玩家连点几次不会互相覆盖，每次分享都是当次的内容。
+     */
+    private java.io.File writeCrashLogFile(String text) {
+        java.io.FileOutputStream out = null;
+        try {
+            final java.io.File dir = new java.io.File(getCacheDir(), "crash-logs");
+            if (!dir.isDirectory() && !dir.mkdirs()) {
+                return null;
+            }
+            final String stamp = new java.text.SimpleDateFormat(
+                    "yyyyMMdd-HHmmss", java.util.Locale.ROOT).format(new java.util.Date());
+            final java.io.File f = new java.io.File(dir, "qcl-crash-" + stamp + ".txt");
+            out = new java.io.FileOutputStream(f);
+            // ★ 显式声明成 byte[]：三元表达式里 "" 是 String、getBytes 是 byte[]，
+            //   混在一起会被推断成 Serializable & Comparable，write() 就找不到重载了。
+            final byte[] bytes = (text == null ? "" : text).getBytes("UTF-8");
+            out.write(bytes);
+            out.flush();
+            return f;
+        } catch (Throwable t) {
+            return null;
+        } finally {
+            if (out != null) {
+                try { out.close(); } catch (Throwable ignored) {}
+            }
+        }
+    }
+
+    /**
+     * ★ 1.6.6：给「不认 EXTRA_STREAM 的应用」准备的一段**极短**摘要。
+     *
+     * <p>崩溃日志动辄几十行，直接塞进 EXTRA_TEXT 发到群里就是刷屏。
+     * 所以这里只取头部几行（异常类型 + 首个 at 帧），
+     * 完整内容让玩家发那个 .txt 文件。
+     *
+     * @param full     完整日志
+     * @param fileName 已写出的文件名（null 表示没写成）
+     */
+    private String shortSummary(String full, String fileName) {
+        final StringBuilder sb = new StringBuilder();
+        sb.append("QCL 崩溃日志");
+        if (fileName != null) {
+            sb.append("（完整内容见附件 ").append(fileName).append("）");
+        }
+        sb.append("\n");
+        if (full != null && !full.isEmpty()) {
+            // 只取前 8 行，且总长压到 500 字以内
+            final String[] lines = full.split("\n");
+            final int n = Math.min(lines.length, 8);
+            for (int i = 0; i < n; i++) {
+                sb.append(lines[i]).append("\n");
+            }
+            if (lines.length > n) {
+                sb.append("…（还有 ").append(lines.length - n).append(" 行，请查看附件）");
+            }
+        }
+        String result = sb.toString();
+        if (result.length() > 500) {
+            result = result.substring(0, 500) + "\n…（已截断）";
+        }
+        return result;
     }
 }

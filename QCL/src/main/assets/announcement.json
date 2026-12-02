@@ -1,6 +1,43 @@
 {
   "announcements": [
     {
+      "id": 116,
+      "significant": true,
+      "outdated": false,
+      "minVersion": 0,
+      "maxVersion": 2147483647,
+      "specificLang": [],
+      "title": [
+        {
+          "lang": "zh_CN",
+          "text": "QCL 1.6.6：手机开服 + 内网穿透 + 3D 人物 11 个动作"
+        },
+        {
+          "lang": "zh_TW",
+          "text": "QCL 1.6.6：手機開服 + 內網穿透 + 3D 人物 11 個動作"
+        },
+        {
+          "lang": "en_US",
+          "text": "QCL 1.6.6: phone-hosted servers, tunnels, and 11 character animations"
+        }
+      ],
+      "date": "2026-12-02",
+      "content": [
+        {
+          "lang": "zh_CN",
+          "text": "【1.6.6：手机开服 + 内网穿透 + 3D 人物 11 个动作】\n\n这是个大版本 —— QCL 从「只能玩」变成「也能开」。\n\n━━━ 一、服务器（全新） ━━━\n\n左栏点「服务器」图标进入，可以：\n  · 选核心：原版、Paper、Purpur、Fabric、Quilt、Forge、NeoForge\n  · 选版本（从各核心官网拉真实列表，含快照与远古版）\n  · 一键下载核心、自动建目录、写 eula 和默认配置\n  · 点「启动」在手机本地跑起来，不占启动器自己的内存\n\n· 正版验证可选\n  创建服务器时有「正版验证」开关，默认**关闭**（离线模式）——\n  局域网和朋友直连就能进，不需要正版账号。\n  想只让正版账号进，勾上即可。\n  （1.19+ 的 enforce-secure-profile 会跟着一起切，不用手动改）\n\n· 控制台命令真的能用了\n  以前敲 stop / op / list 没反应 —— 因为命令发在主进程，\n  而服务端跑在另一个进程里，两边管道不通。\n  这一版改成跨进程队列，敲什么就真的执行什么。\n\n· 停止会正常存档\n  点「停止」后向服务端写 stop，先保存三个维度再退出。\n  停完卡片显示「已停止」，不会再误显示「运行中」。\n\n· 卡片不再误报「已崩溃」\n  以前只要服务端在跑就显示崩溃（判断依据用错），现在按运行标记判断。\n\n· 控制台能看完整日志了\n  进场一次性读完（上限 8MB），不再等十几秒才吐完。\n  启动时那几屏 JNA/oshi 红色堆栈会加一行中文说明，\n  告诉你「这是读不到 CPU/内存信息，不影响开服」——\n  原始内容仍然保留，想排查随时能看。\n\n· 内网穿透（五种方案）\n  · STUN 打洞 —— 零账号零成本，P2P 直连延迟最低。\n    实测能拿到公网映射并建 TCP 隧道；对称型 NAT 打不通。\n  · bore —— 公共免费实例，连上就给公网端口，无需账号。\n  · 自建 frps —— 最稳，但要有公网服务器。\n  · 樱花 frp / 魅 frp —— 现成服务，需注册实名（服务方要求 18 周岁）。\n  穿透成功后**地址常驻显示在服务器卡片上**，点一下即可复制。\n\n━━━ 二、3D 人物动作（照 FCL 补齐 11 个） ━━━\n\n主界面**长按或双指点击人物**即可打开动作面板\n（不是单击、不是双击）。11 个动作：\n\n  待机 / 走路 / 奔跑 / 举手奔跑 / 举手蹦跳 \\😭/ / 飞行 /\n  游泳 / 潜行 / 挥手 / 挥击 / 邦友的酒\n\n· 默认动作为「走路」（与 FCL 一致）\n· 动作面板里多一个「3D 皮肤层」开关 ——\n  关掉第二层体素，性能差的手机更流畅\n· 点一下人物，模型会像有弹性一样往下压一下再弹回来\n· 「邦友的酒」是坐姿 + 匀速自转 + 果冻 Q 弹，不是普通跳起转圈\n· 动作选择从「设置 → 外观」搬到了这里，设置页不再重复提供入口\n\n━━━ 三、版本列表排序重做 ━━━\n\n之前改过名的版本会排错位置（比如把 1.0 改成 10 或 001.0 就跑到 26.4 前面）。\n现在按「官方发布时间戳 → 官方版本 id → 文件夹名」三级依据排序，\n**改文件夹名不再影响排序**。\n\n远古版分类也重新划过：\n  远古版 = 1.0 及之前（c0.x / in- / inf- / a1.x / b1.x / 1.0 及其 rc、pre）\n  现代版 = 1.0.1 及以后（含 26.x、快照、1.20.5-pre2 这类）\n\n排序规则：\n  现代版按时间倒序：26.4 → 26.4-snapshot-3 → 26.3 → 1.21.11 → … → 1.0.1 → 1.0\n  远古版按世代正序：c0.x → in- → inf- → a1.x → b1.x\n\n━━━ 四、其他修复 ━━━\n\n· 重命名版本实例会同步改 json 内部的 id\n  以前只改文件名，json 里的 id 还是旧值 ⇒ 启动器找不到 jar、游戏起不来。\n  现在会一起改（含 inheritsFrom）。\n\n· 移除启动时的 JNA / oshi 报错堆积\n  服务端自带的 JNA 是桌面版（依赖 glibc），Android 加载不了。\n  改用 QCL 内置的 Android 版 JNA。\n\n· 服务器卡片配色与全站统一\n\n━━━ 已知限制 ━━━\n\n· 服务端跑在独立进程里，运行期间请保持应用在前台\n  （系统可能在后台回收它）\n· STUN 打洞对对称型 NAT 无效（部分移动网络），此时请用 frp\n· 樱花 / 魅 frp 需要实名，这是服务方的要求"
+        },
+        {
+          "lang": "zh_TW",
+          "text": "【1.6.6：QCL 也能開伺服器了】\n\n這是個大版本 —— QCL 從「只能玩」變成「也能開」。\n\n在左側欄點「伺服器」圖示進入新頁面，可以：\n  · 選伺服器核心：原版、Paper、Purpur、Fabric、Quilt、Forge、NeoForge\n  · 選遊戲版本（自動從各核心官網拉真實版本列表）\n  · 一鍵下載核心、自動建目錄、寫 eula 和預設設定\n  · 點「啟動」在手機本地跑起來\n  · 看控制台日誌、直接敲指令（例如 list / op / stop）\n\n用的是 QCL 已有的 Java 執行環境，不需要額外裝開服工具，也不需要 Root。\n\n━━━ 伺服器能做的事（完整） ━━━\n\n除了上面那些，還補了這些：\n\n· 一鍵停止（會正常存檔，不是強制結束）\n  點「停止」後走 RCON 送 stop：先儲存 world / nether / end 三個維度，\n  再優雅結束。實測約 10 秒完成，存檔不會丟。\n  ⚠️ 不要用「強制結束應用程式」來關服，那樣世界檔案可能損壞。\n\n· 伺服器可以刪了\n  操作欄多了「刪除伺服器」按鈕。二次確認（會顯示完整目錄路徑），\n  執行中的不許刪。刪的是整個目錄，含 world/ 存檔，不可復原，\n  也不進資源回收筒 —— 世界動輒幾百 MB，塞進回收筒會把手機撐爆。\n\n· 崩潰能看日誌了\n  以前伺服器異常結束，玩家手上什麼都沒有，只能空口說「啟動完就停了」。\n  現在卡片上直接顯示紅字「已崩潰」+「查看崩潰日誌 ›」，點進去能看到：\n    - 崩潰原因摘要（自動挑出 Exception / Error 那幾行）\n    - 完整日誌（qcl-launch.log + logs/latest.log + crash-reports/ 三處拼接）\n    - 底部「複製全文」和「分享檔案」兩個按鈕\n      （分享走檔案，不會在群裡刷屏）\n  怎麼區分「崩潰」和「你按了停止」：按停止會記時間戳，5 分鐘內的結束\n  算正常關服；沒按停止卻結束的才算崩潰。\n\n· 建立伺服器時能選遠古版和快照了\n  之前只列正式版，b1.7.3 這類 old_beta/old_alpha 根本選不到。\n  現在加了「顯示快照與遠古版本」開關，預設勾選。\n\n· 自動挑選正確的 Java 版本\n  MC 26.3 需要 Java 25，之前可能選到 Java 8 直接崩。現在按版本匹配：\n    26.x → 25 / 1.20.5+ → 21 / 1.18~1.20.4 → 17 / 1.17.x → 17 / 1.16.5 及以下 → 8\n\n· 下載核心改走統一下載框\n  和下载遊戲版本、模組用的是同一個介面：任務清單、進度條、即時網速、\n  可取消。之前只彈一行提示，看不到進度。\n\n━━━ 內網穿透（5 種，手機開服後讓外網連進來） ━━━\n\n同一個頁面裡可以開穿透，把伺服器暴露到公網。不需要任何帳號的兩種：\n\n  · STUN 打洞 —— P2P 直連，延遲最低。\n    用公開免費 STUN 伺服器探測你的公網位址。\n    缺點：對稱型 NAT 打不通（國內移動/聯通 4G 常見）\n\n  · bore —— 公共免費實例 bore.pub，連上就給你一個公網連接埠。\n    缺點：共用頻寬，連接埠每次啟動都會變\n\n需要自己有伺服器：\n\n  · 自建 frps —— 最穩，但要花錢買伺服器\n\n⚠️ 需要實名且年滿 18 歲（這是服務方的合規要求，不是我們的限制）：\n\n  · 櫻花 frp\n  · 魅 frp\n\n  介面上會先彈確認，未確認不讓啟動，並引導你去用上面兩個免費的。\n\n順便修了幾個群友報的問題：\n\n1. 愚人節版本的載入器判斷（感謝「打遊戲的阿坤」連續實測）\n   · 3D Shareware v1.34、20w14infinite、22w13oneBlockAtATime、23w13a_or_b、\n     24w14potato、25w14craftmine、26w14a 都有 Fabric\n   · 其中大部分有 Quilt\n   · 25w14craftmine 有 NeoForge\n   · 15w14a、2.0 系列能用 Legacy Fabric\n   · Fabric API / Quilt API 是獨立專案，支援範圍和載入器不一樣，\n     3D Shareware v1.34 有載入器但沒有 API，所有愚人節版都沒有 Quilt API\n\n2. 快照版本被誤判成新版本\n   · 11w47a 這類老快照以前會錯誤地顯示 NeoForge\n   · 現在週快照按「年/週/序號」比較，11w47a 正確判為太老\n\n3. 版本名對不上導致 Legacy Fabric 被誤隱藏\n   · 遊戲清單裡叫 2.0_purple，Legacy Fabric 那邊登記成 2point0_purple\n   · 現在兩個寫法都認\n\n4. 「安裝遊戲版本」對話框的取消按鈕\n   · 原來寫死 50dp 寬，「取消」兩個字在部分裝置上會擠破按鈕\n   · 改成跟著文字自適應\n\n關於 LiteLoader：有群友希望能給愚人節版顯示，但 LiteLoader 官方只有 16 個版本\n（1.5.2 到 1.12.2），一個愚人節版都沒有。顯示出來點進去只會是空列表，\n所以沒有加。\n\n━━━ 6. 已經知道但還沒修好的 ━━━\n\n伺服器在部分手機上仍然啟動失敗：日誌停在「呼叫 launchAPIInstaller」\n之後就沒有任何輸出，Java 層的例外捕獲也接不到（問題在 native 層）。\n\n這一批已把 native 層的診斷加細了，下次失敗時 qcl-launch.log 會多出\nLD_LIBRARY_PATH / libjli.so 載入結果 / JLI_Launch 傳回值 等行，\n能直接看出卡在哪一步。如果還起不來，請把 qcl-launch.log 發到群裡。\n\n—— 遇到問題請到 QQ 群回饋，記得帶上版本號、手機型號、Android 版本和日誌。"
+        },
+        {
+          "lang": "en_US",
+          "text": "[1.6.6: phone-hosted servers, tunnels, and 11 character animations]\n\nA big one - QCL goes from \"play only\" to \"play and host\".\n\n=== Servers (new) ===\n\nOpen the Servers page from the left sidebar:\n  - Core: Vanilla, Paper, Purpur, Fabric, Quilt, Forge, NeoForge\n  - Version (fetched live, including snapshots and legacy)\n  - One-click download, auto dirs, eula and defaults written\n  - Start it on your phone, in a separate process from the launcher\n\n- Online mode is your choice\n  A \"Online mode\" checkbox at creation time, OFF by default (offline mode),\n  so LAN and friends can join without a Mojang account.\n  Tick it to allow only premium accounts.\n  enforce-secure-profile (1.19+) follows the same setting automatically.\n\n- Console commands actually work now\n  They used to be silently dropped: commands went to the main process while\n  the server runs in its own process. Now a cross-process queue feeds the\n  real stdin, so stop / op / list do what they say.\n\n- Stop saves the world\n  Graceful stop (save all three dimensions, then exit). The card flips to\n  \"stopped\" instead of wrongly staying on \"running\".\n\n- The card no longer reports \"crashed\" while the server is up.\n\n- The console loads the full log at once (up to 8 MB). The startup JNA/oshi\n  stack trace gets a one-line Chinese note explaining it is harmless\n  (CPU/memory info unavailable) - the raw lines are kept.\n\n- Five tunnel options\n  STUN hole-punching (no account, lowest latency, symmetric NAT fails),\n  bore (public free instance), self-hosted frps, SakuraFrp, MeFrp.\n  The public address stays visible on the server card; tap to copy.\n\n=== 11 character animations (ported from FCL) ===\n\nLong-press or two-finger tap the character on the main screen to open the\npicker. Idle / Walking / Running / Hands-up Running / Hands-up Jumping /\nFlying / Swim / Crouch / Wave / Hit / \"Bangyou's Wine\".\n\n- Default is Walking, same as FCL\n- The picker also has a \"3D skin layer\" toggle (turn off the second voxel\n  layer on slower phones)\n- Tapping the model squashes it down and bounces back\n- \"Bangyou's Wine\" is a sitting pose with constant Y spin and jelly squash\n\n=== Version list sorting rewritten ===\n\nRenamed folders no longer break the order - sorting now uses the official\nrelease timestamp, then the official version id, then the folder name.\n\nLegacy means 1.0 and earlier; modern means 1.0.1 and later (including 26.x,\nsnapshots and things like 1.20.5-pre2).\n\n=== Other fixes ===\n\n- Renaming a version instance now also rewrites the id inside the json\n  (it used to only rename the files, so the game would not launch)\n- Removed the JNA/oshi error dump at startup (uses the bundled Android JNA)\n- Server card colours unified with the rest of the app\n\n=== Known limits ===\n\n- The server runs in its own process; keep the app in the foreground\n- STUN does not work behind symmetric NAT (some mobile carriers) - use frp\n- SakuraFrp / MeFrp require real-name verification from the provider"
+        }
+      ]
+    },
+    {
       "id": 115,
       "significant": true,
       "outdated": false,

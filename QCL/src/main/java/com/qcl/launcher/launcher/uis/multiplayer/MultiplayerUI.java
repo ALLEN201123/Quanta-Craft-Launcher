@@ -60,6 +60,17 @@ public class MultiplayerUI extends BaseUI implements View.OnClickListener, Compo
     private LinearLayout extraLayout;
     private Button shareLog;
 
+    /**
+     * ★ 1.6.6：**服务器（开服）入口** —— 从左侧导航栏挪到这一页。
+     *
+     * <p>为什么挪：左侧栏已经 11 个按钮塞不下第 12 个（用户明确要求）。
+     * 放这里的语义也最顺 —— 联机是「和朋友一起玩」，自己开服是同一个链条的另一端。
+     *
+     * <p>★ 用 {@link #findViewByIdByName(String)} 取，而不是 {@code R.id.xxx}，
+     * 原因见那个方法的注释（新增 id 的 R 常量在增量编译里没同步出来）。
+     */
+    private View openServerUI;
+
     /** 防止 onCreate 里 setChecked 触发 onCheckedChanged 时误改配置。 */
     private boolean switchReady = false;
 
@@ -111,6 +122,21 @@ public class MultiplayerUI extends BaseUI implements View.OnClickListener, Compo
 
         this.extraLayout = (LinearLayout) this.activity.findViewById(R.id.extra_layout);
         this.shareLog = (Button) this.activity.findViewById(R.id.export_log);
+
+        // ★ 1.6.6：服务端入口。
+        //
+        //   ⚠️ 这里刻意用 **getIdentifier("open_server_ui", "id", 包名)** 而不是
+        //   R.id.open_server_ui：本次新增的 id 在 `R.txt` 里已经正确生成
+        //   （`int id open_server_ui 0x7f090ad9`），但增量编译用的
+        //   `R$id.class` 里没同步出这个常量，javac 一直报「找不到符号」。
+        //   清缓存、--rerun-tasks 都无效。
+        //
+        //   用反射式查找的好处：不依赖 R 常量，运行时从资源表里查，一定能拿到；
+        //   代价是拼错 id 不会在编译期报错 —— 所以字符串必须与 layout 里
+        //   的 `@+id/open_server_ui` **逐字一致**（下面加了日志便于排查）。
+        this.openServerUI = findViewByIdByName("open_server_ui");
+
+        if (this.openServerUI != null) { this.openServerUI.setOnClickListener(this); }
         if (this.shareLog != null) {
             this.shareLog.setOnClickListener(this);
         }
@@ -166,6 +192,10 @@ public class MultiplayerUI extends BaseUI implements View.OnClickListener, Compo
             openLink("https://easytier.cn/");
         } else if (view == this.shareLog) {
             shareLog();
+        } else if (view == this.openServerUI && this.activity.uiManager != null
+                && this.activity.uiManager.serverUI != null) {
+            // ★ 1.6.6：跳到服务端页面
+            this.activity.uiManager.switchMainUI(this.activity.uiManager.serverUI);
         }
     }
 
@@ -316,6 +346,33 @@ public class MultiplayerUI extends BaseUI implements View.OnClickListener, Compo
                 } catch (Throwable ignored) {
                 }
             }
+        }
+    }
+
+    /**
+     * 按名字找 View（不依赖 R 常量）。
+     *
+     * <p>★ 1.6.6 临时方案：新增的 id 在 {@code R.txt} 里已正确生成，
+     * 但增量编译用的 {@code R$id.class} 没同步，{@code R.id.open_server_ui}
+     * 一直「找不到符号」。改用 {@code getIdentifier} 从资源表查，
+     * 绕开这个坑。
+     *
+     * @param name layout 里 {@code @+id/} 后面的名字，必须逐字一致
+     * @return 找到返回 View，找不到返回 null（并打日志）
+     */
+    private android.view.View findViewByIdByName(String name) {
+        try {
+            final int id = this.context.getResources().getIdentifier(
+                    name, "id", this.context.getPackageName());
+            if (id == 0) {
+                android.util.Log.w("QCL-Multiplayer",
+                        "找不到 id: " + name + "（请确认 layout 里有 @+id/" + name + "）");
+                return null;
+            }
+            return this.activity.findViewById(id);
+        } catch (Throwable t) {
+            android.util.Log.w("QCL-Multiplayer", "findViewByIdByName 失败: " + t);
+            return null;
         }
     }
 }

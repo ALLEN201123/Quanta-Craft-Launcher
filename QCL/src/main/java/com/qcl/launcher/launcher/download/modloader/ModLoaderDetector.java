@@ -118,8 +118,53 @@ public final class ModLoaderDetector {
             return null;
         }
         try {
-            String low = new String(Files.readAllBytes(json.toPath()), "UTF-8")
-                    .toLowerCase();
+            // ★★★ 1.6.6 修复：**把目录下所有候选 json 都拼起来判**，不只读第一个。
+            //
+            //   问题（用户反馈「下载安装完没有模组加载器」）：
+            //   ① 各 InstallTask 写入的 json 名不统一 ——
+            //      NeoForge 写 `versions/<versionId>/<versionId>.json`，
+            //      Fabric 由 MinecraftInstallTask 用 name 拼，
+            //      而版本目录名（安装时玩家取的名字）和 versionId 常常不同；
+            //   ② 原来的兜底只 `break` 到**第一个** .json 就停 ——
+            //      目录里如果有 qcl.cfg 之类先被 listFiles 排到前面的文件，
+            //      或者有多份 json，就会拿错那一份去判 ⇒ 认不出加载器
+            //      ⇒ 版本被归到「其他」分类，玩家切到 Fabric/Forge 分类看不到，
+            //      以为「装完没有加载器」。
+            //
+            //   现在：优先用 <目录名>.json；同时**把所有其它 json 也读进来拼一起**，
+            //   任一文件里出现 loader 关键字就算命中（加权计分仍然照旧）。
+            final StringBuilder all = new StringBuilder();
+            try {
+                all.append(new String(Files.readAllBytes(json.toPath()), "UTF-8"));
+            } catch (Throwable ignored) {
+            }
+            final File[] siblings = versionDir.listFiles();
+            if (siblings != null) {
+                for (File f : siblings) {
+                    if (f == null || !f.isFile()) {
+                        continue;
+                    }
+                    if (f.equals(json)) {
+                        continue;                       // 已读过
+                    }
+                    if (!f.getName().endsWith(".json")) {
+                        continue;
+                    }
+                    if (REGISTRY_FALLBACK_NAME.equals(f.getName())) {
+                        continue;                       // 登记表自身，不是版本 json
+                    }
+                    // 单文件上限 8 MB，防止误读超大文件
+                    if (f.length() > 8L * 1024L * 1024L) {
+                        continue;
+                    }
+                    try {
+                        all.append('\n').append(
+                                new String(Files.readAllBytes(f.toPath()), "UTF-8"));
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+            String low = all.toString().toLowerCase();
             // ★★★★★ 2026-10-16 **修「Forge 被认成 Fabric」**（评测视频 48s/51s/54s：
             //   「安装Forge加载器的整合包会让Forge变成滚木」，实测同一实例在
             //   「模组检测 · OK · Fabric · 14 个模组」与「· Forge · 16 个模组」之间跳变）。
@@ -243,9 +288,50 @@ public final class ModLoaderDetector {
         //   两处判定必须同源，否则同一个版本在列表和设置页会显示两个不同图标。
         //   inf*（Infdev）· in-*（Indev）· a*（Alpha）· b*（Beta）· c0.*（Classic）
         //   · pc-*（Pre-Classic）· rd*（Pre-Classic / RubyDung 时代）· 含 infdev 字样
-        return n.startsWith("inf") || n.startsWith("in-") || n.startsWith("a") || n.startsWith("b")
-                || n.startsWith("c0.") || n.startsWith("pc-") || n.startsWith("rd")
-                || n.contains("infdev");
+        // ★★★ 1.6.6 修正：判定改成**精确匹配**，不再用 startsWith("a") / startsWith("b")。
+        //
+        //   旧写法的问题：`n.startsWith("a")` 会把任何 a 开头的名字都判成远古版
+        //   （"abc"、"alpha-test"、甚至玩家自己起的 "abc123"），
+        //   startsWith("b") 同理。虽然对官方版本号没造成误判，
+        //   但这是靠「命名恰好不会撞」在兜，属于运气而非正确。
+        //
+        //   口径说明（**远古版 = 1.0 及之前**）：
+        //     快照/预发布体系是 1.0 之后才出现的，1.0 的 rc / pre 属于当时正式流程的一部分，
+        //     社区归类里一直算远古版 —— 所以 1.0-rc1 / 1.0.0-rc2 标「远古版」是正确的，
+        //     b1.9-pre6 同理（Beta 时代的 pre 就是 Beta 的分支）。
+        //
+        //   ✅ Alpha : a + 数字         （a1.0.10 / a1.2.6）
+        //   ✅ Beta  : b + 数字         （b1.7.3 / b1.9-pre6）
+        //   ✅ Classic: c + 数字         （c0.30_01c / c0.0.11a）
+        //   ✅ Indev : in- 前缀
+        //   ✅ Infdev: inf- / inf 前缀
+        //   ✅ Pre-classic: rd- / pc- 前缀
+        //   ✅ 1.0 及其 rc/pre       （1.0 / 1.0-rc1 / 1.0.0-rc2-2）
+        //   ❌ 1.0.1 及以后            （1.0.1 / 1.1 / 1.21.11 / 26.x 都是现代版）
+        if (java.util.regex.Pattern.compile("^(a\\d|b\\d|c\\d|in-|inf-|inf|rd-|rd|pc-)").matcher(n).find()) {
+            return true;
+        }
+        // 1.0 及之前的 Release 编号（含 rc / pre）
+        //   "1.0" / "1.0-rc1" / "1.0.0-rc2-2" / "1.0样" 都算；"1.0.1" 不算
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("^(\\d+)(?:\\.(\\d+))?(?:\\.(\\d+))?").matcher(n);
+        if (m.find()) {
+            try {
+                int major = Integer.parseInt(m.group(1));
+                int minor = m.group(2) != null ? Integer.parseInt(m.group(2)) : 0;
+                int patch = m.group(3) != null ? Integer.parseInt(m.group(3)) : 0;
+                // 主版本 0.x 或 1.0.x（patch 必须为 0）→ 远古版
+                if (major == 0) {
+                    return true;
+                }
+                if (major == 1 && minor == 0 && patch == 0) {
+                    return true;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        // 兜底：名字里明确写了 infdev
+        return n.contains("infdev");
     }
 
     public static int iconRes(File versionDir) {

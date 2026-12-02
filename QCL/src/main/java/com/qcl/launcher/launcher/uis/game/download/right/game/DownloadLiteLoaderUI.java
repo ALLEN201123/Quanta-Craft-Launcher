@@ -112,6 +112,7 @@ public class DownloadLiteLoaderUI extends BaseUI implements View.OnClickListener
                 arrayList2.add(it.next().getKey());
             }
             if (!arrayList2.contains(this.version)) {
+                this.toastNoVersion(this.version);
                 this.loadingHandler.sendEmptyMessage(2);
                 return;
             }
@@ -158,5 +159,26 @@ public class DownloadLiteLoaderUI extends BaseUI implements View.OnClickListener
         public int compare(LiteLoaderVersion liteLoaderVersion, LiteLoaderVersion liteLoaderVersion2) {
             return Integer.compare(Integer.parseInt(liteLoaderVersion2.getTimestamp()), Integer.parseInt(liteLoaderVersion.getTimestamp()));
         }
+    }
+
+    /**
+     * ★ 1.6.6：告诉玩家「这个 MC 版本没有对应的加载器」。
+     *
+     * <p>原来不支持时只 sendEmptyMessage(2)（隐藏列表、显示返回键），
+     * 屏幕上一片空白、没有任何文字 —— 玩家以为是 bug。
+     * 现在先弹一句原因，做法与 Fabric 页一致。
+     */
+    private void toastNoVersion(final String mc) {
+        final String tip = "LiteLoader 没有适用于 Minecraft " + mc + " 的版本。";
+        this.activity.runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    android.widget.Toast.makeText(DownloadLiteLoaderUI.this.context, tip,
+                            android.widget.Toast.LENGTH_LONG).show();
+                } catch (Throwable ignored) {
+                }
+            }
+        });
     }
 }

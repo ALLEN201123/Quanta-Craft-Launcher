@@ -157,6 +157,29 @@
             android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|keyboard|navigation|uiMode"
             android:theme="@style/Theme.HelloMinecraftLauncherPocketEdition" />
 
+        <!-- ★ 1.6.6：**服务端宿主进程**。
+             ★ 为什么必须独立进程（照上面 :jarlaunch 的理由，且更强）：
+                1) Android 一个进程只能启一次 JVM（JLI_Launch 是进程内调用）；
+                2) 开服需要两次 JVM：先跑 Forge/NeoForge installer，再跑服务端本体；
+                3) 玩家随时可能回主界面启动 Minecraft（第三次 JVM）。
+               全塞主进程就是「用一次就废」——JVM 只污染这个子进程，用完 finish。
+             ★ excludeFromRecents：这是后台工作进程，不该出现在最近任务里。 -->
+        <activity
+            android:name=".launcher.server.ServerHostActivity"
+            android:exported="false"
+            android:process=":server"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:noHistory="false"
+            android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|keyboard|navigation|uiMode"
+            android:theme="@style/Theme.QCL.ServerHost" />
+        <!-- ★ 1.6.6：launchMode 从 singleInstance 改成 singleTop。
+             真机日志显示「正在启动服务端」在 1 秒内重复出现十几次 ——
+             singleInstance + 独立进程时，Activity 被 finish 后再次
+             startActivity 会不断重建，每次都重跑 startServer，
+             而 JVM 只能启一次 ⇒ 全部失败、且日志一片重复。
+             singleTop 保证「已有实例在最上面时复用，不重建」。 -->
+
     <!-- 远古版本「加载文件…」用的游戏内文件浏览器（cacio 的 AWT 对话框在安卓上画不出来） -->
     <activity
         android:name=".launcher.launch.pojav.LevelFileChooserActivity"
@@ -208,6 +231,7 @@
             android:exported="false"
             android:excludeFromRecents="true" />
 
+        
         </application>
 
 </manifest>

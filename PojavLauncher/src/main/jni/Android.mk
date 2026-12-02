@@ -87,4 +87,8 @@ include $(BUILD_SHARED_LIBRARY)
 include $(HERE_PATH)/../jni_new/Android.mk
 
 # delete fake libs after linked
-$(info $(shell (rm $(HERE_PATH)/../jniLibs/*/libawt_headless.so)))
+# ★ 1.6.6：**这行在 Windows 上会失败**（没有 rm 命令），
+#   `$(shell ...)` 返回错误且 $(info) 会打 "pipe: No error"，
+#   实测导致后面 jni_new/Android.mk 里的模块被跳过（frpcloader 就是被它挡掉的）。
+#   改成交给 Gradle 在打包后清理，见 app/build.gradle。
+# $(info $(shell (rm $(HERE_PATH)/../jniLibs/*/libawt_headless.so)))

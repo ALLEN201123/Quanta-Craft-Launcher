@@ -84,6 +84,27 @@ public class JREUtils {
     public static void initJavaRuntime(String str) {
         String str2;
         String javaLibDir = getJavaLibDir(str);
+
+        // ★★★ 1.6.6 崩溃修复：**先补齐 initJavaRuntime 要 dlopen、但 JRE 包里没有的库**。
+        //
+        //   线上现象（群友 3 份崩溃日志）：javaHome/JRE25 校验全过、jar 62 MB、
+        //   eula 存在、工作目录可进 —— 日志停在「调用 launchAPIInstaller」之后再无输出，
+        //   Java 层 catch 也接不到。这是 native 层崩。
+        //
+        //   根因：本方法下面**硬编码 dlopen 一串 .so**，其中
+        //     dlopen(javaLibDir + "/libtinyiconv.so");
+        //   而 QCL 内置的 JRE 里：
+        //     jre8  → lib/aarch64/libtinyiconv.so  ✅ 有
+        //     jre17 → ❌ 缺
+        //     jre21 → ❌ 缺
+        //     jre25 → ❌ 缺
+        //   dlopen 的返回值**本方法完全不检查**，失败静默；随后 JLI_Launch
+        //   需要该库的符号（sun.nio.cs 的 charset 实现）却拿不到 → native abort。
+        //
+        //   修法：从 jre8 的包里把 libtinyiconv.so 复制进当前 JRE 的 lib 目录
+        //   （jre8 那份是同一套 Pojav 构建，ABI 一致）。只补缺失的，已有的不动。
+        ensureTinyIconv(str, javaLibDir);
+
         if (new File(javaLibDir + "/jli/libjli.so").exists()) {
             str2 = javaLibDir + "/jli/libjli.so";
         } else {
@@ -901,5 +922,161 @@ public class JREUtils {
         System.loadLibrary("pojavexec_awt");
         dlopen("libxhook.so");
         System.loadLibrary("istdio");
+    }
+
+    /**
+     * ★ 1.6.6：给 JRE17/21/25 补齐缺失的 {@code libtinyiconv.so}。
+     *
+     * <p>为什么需要：{@link #initJavaRuntime} 硬编码 {@code dlopen(libtinyiconv.so)}，
+     * 而 QCL 内置的 JRE17/21/25 的 bin-*.tar.xz 里**没有这个文件**（jre8 才有）。
+     * dlopen 失败被静默忽略，随后 JVM 初始化缺符号直接 native 崩溃 ——
+     * 表现为「日志停在启动检查之后、没有任何输出」。
+     *
+     * <p>来源：{@code app_runtime/java/jre8/bin-<abi>.tar.xz} 里的
+     * {@code lib/<arch>/libtinyiconv.so}，是同一套 Pojav 构建，ABI 一致。
+     *
+     * <p>★ 只补「目标文件不存在」的情况，已有的一律不动。
+     * 补不上也不抛：记一条日志，让后续流程按原样走（至少不会比现在更差）。
+     */
+    public static void ensureTinyIconv(String javaHome, String javaLibDir) {
+        try {
+            final java.io.File target = new java.io.File(javaLibDir, "libtinyiconv.so");
+            if (target.isFile() && target.length() > 0) {
+                return;   // 已有，不动
+            }
+            // 找 jre8 的 asset 包
+            // ★ 1.6.6 修复：原来硬编码 arm64/arm，在 x86_64 模拟器上会去抽 arm64 的
+            //   libtinyiconv.so（ARM 机器码），x86_64 进程加载必然失败 → JVM_NativeLoad SIGABRT。
+            //   改为按设备真实 ABI 选包：arm64 / arm / x86_64 / x86。
+            final String abi = net.kdt.pojavlaunch.utils.Architecture.archAsString(
+                    net.kdt.pojavlaunch.utils.Architecture.getDeviceArchitecture());
+            // javaHome 形如 .../java/JRE25，jre8 在兄弟目录
+            final java.io.File jre8Dir = new java.io.File(
+                    new java.io.File(javaHome).getParentFile(), "jre8");
+            if (!jre8Dir.isDirectory()) {
+                android.util.Log.w("JREUtils",
+                        "ensureTinyIconv: 找不到 jre8 目录，跳过（" + jre8Dir + "）");
+                return;
+            }
+            // 目标 lib 目录（不存在就建）
+            final java.io.File libDir = new java.io.File(javaLibDir);
+            if (!libDir.isDirectory() && !libDir.mkdirs()) {
+                android.util.Log.w("JREUtils", "ensureTinyIconv: 建不了 lib 目录 " + libDir);
+                return;
+            }
+            // 从 jre8/bin-<abi>.tar.xz 里抽出来
+            final java.io.File tar = new java.io.File(jre8Dir, "bin-" + abi + ".tar.xz");
+            if (!tar.isFile()) {
+                android.util.Log.w("JREUtils", "ensureTinyIconv: 找不到 " + tar);
+                return;
+            }
+            if (extractEntryFromTarXz(tar, "libtinyiconv.so", target)) {
+                android.util.Log.i("JREUtils",
+                        "ensureTinyIconv: 已补齐 " + target + " (" + target.length() + " 字节)");
+            } else {
+                android.util.Log.w("JREUtils", "ensureTinyIconv: 抽取失败");
+            }
+        } catch (Throwable t) {
+            android.util.Log.w("JREUtils", "ensureTinyIconv 异常（不致命）: " + t);
+        }
+    }
+
+    /**
+     * 从 {@code .tar.xz} 里按文件名抽一个条目写出来。
+     *
+     * <p>QCL 没有引入 commons-compress，这里用 {@code XZInputStream} 不存在，
+     * 所以走系统解压：{@code toybox xz -d} 或 {@code busybox}。
+     * 更稳的做法是用 APK 里已解出来的 jre8 目录（如果之前装过 java8）。
+     */
+    private static boolean extractEntryFromTarXz(java.io.File tarXz, String entryName,
+                                                 java.io.File out) {
+        // 方案 A：如果 jre8 已经被解压过（JAVA_DIR/default 存在），直接抄
+        try {
+            // ★ 1.6.6 修复：原来硬编码 lib/aarch64/，x86_64 设备上 jre8 的库在 lib/amd64/，
+            //   方案 A 必然扑空 → 只能走方案 B（依赖 xz/tar 命令），失败率高。
+            //   改为按设备 ABI 拼目录名。
+            final java.io.File installed = new java.io.File(
+                    new java.io.File(tarXz.getParentFile().getParentFile(), "default"),
+                    "lib/" + getJavaArchName()
+                            + "/" + entryName);
+            if (installed.isFile() && installed.length() > 0) {
+                copyFile(installed, out);
+                return out.isFile() && out.length() > 0;
+            }
+        } catch (Throwable ignored) {
+        }
+        // 方案 B：解压 tar.xz 到临时目录再抄
+        java.io.File tmp = null;
+        try {
+            tmp = new java.io.File(tarXz.getParentFile(), ".tmp_tinyiconv");
+            if (tmp.isDirectory()) {
+                deleteRecursively(tmp);
+            }
+            if (!tmp.mkdirs()) {
+                return false;
+            }
+            final Process p = new ProcessBuilder("/system/bin/sh", "-c",
+                    "cd '" + tmp.getAbsolutePath() + "' && "
+                            + "xz -dc '" + tarXz.getAbsolutePath() + "' | tar -xf - 2>/dev/null")
+                    .redirectErrorStream(true).start();
+            final int code = p.waitFor();
+            if (code != 0) {
+                return false;
+            }
+            // 找到那个文件（在 lib/<arch>/ 下）
+            final java.io.File found = findFileByName(tmp, entryName);
+            if (found != null) {
+                copyFile(found, out);
+                return out.isFile() && out.length() > 0;
+            }
+        } catch (Throwable t) {
+            android.util.Log.w("JREUtils", "extractEntryFromTarXz 失败: " + t);
+        } finally {
+            if (tmp != null) {
+                try { deleteRecursively(tmp); } catch (Throwable ignored) {}
+            }
+        }
+        return false;
+    }
+
+    private static java.io.File findFileByName(java.io.File dir, String name) {
+        final java.io.File[] kids = dir.listFiles();
+        if (kids == null) return null;
+        for (java.io.File k : kids) {
+            if (k == null) continue;
+            if (k.isFile() && name.equals(k.getName())) return k;
+            if (k.isDirectory()) {
+                final java.io.File r = findFileByName(k, name);
+                if (r != null) return r;
+            }
+        }
+        return null;
+    }
+
+    private static void copyFile(java.io.File src, java.io.File dst) throws java.io.IOException {
+        java.io.InputStream in = null;
+        java.io.OutputStream os = null;
+        try {
+            in = new java.io.FileInputStream(src);
+            os = new java.io.FileOutputStream(dst);
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                os.write(buf, 0, n);
+            }
+            os.flush();
+        } finally {
+            if (in != null) try { in.close(); } catch (Throwable ignored) {}
+            if (os != null) try { os.close(); } catch (Throwable ignored) {}
+        }
+    }
+
+    private static void deleteRecursively(java.io.File f) {
+        if (f == null || !f.exists()) return;
+        if (f.isDirectory()) {
+            final java.io.File[] kids = f.listFiles();
+            if (kids != null) for (java.io.File k : kids) deleteRecursively(k);
+        }
+        f.delete();
     }
 }

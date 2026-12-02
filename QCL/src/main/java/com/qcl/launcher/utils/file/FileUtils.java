@@ -85,6 +85,12 @@ public class FileUtils {
             return false;
         }
         // ② 再把新目录里的 jar/json 统一改成与新目录同名（识别条件要求）
+        //
+        // ★★★ 1.6.6 修正：**光改文件名不够，json 内部的 id 也必须改**。
+        //
+        //   版本启动链按 json 里的 id 去拼 <id>.jar。原来只把 1.0.json 改名成
+        //   我的世界.json，但文件内容仍是 {"id":"1.0"} ⇒ 启动器去找
+        //   我的世界/1.0.jar，而实际文件已叫 我的世界.jar ⇒ **启动直接失败**。
         File[] children = dst.listFiles();
         if (children != null) {
             for (File child : children) {
@@ -94,17 +100,62 @@ public class FileUtils {
                 if (!isJar && !isJson) {
                     continue;
                 }
-                if (n.equals(newName + (isJar ? ".jar" : ".json"))) {
-                    continue;   // 已经正确
+                // .orig / .bak 之类的备份不要参与改名
+                if (n.contains(".orig") || n.contains(".bak")) {
+                    continue;
                 }
                 File target = new File(dst, newName + (isJar ? ".jar" : ".json"));
-                if (target.exists()) {
-                    target.delete();
+                if (!n.equals(target.getName())) {
+                    if (target.exists()) {
+                        target.delete();
+                    }
+                    child.renameTo(target);
                 }
-                child.renameTo(target);
+                // ★ json 内部 id / inheritsFrom 同步改写
+                if (isJson && target.isFile()) {
+                    rewriteJsonVersionId(target, oldName, newName);
+                }
             }
         }
         return true;
+    }
+
+    /**
+     * ★ 1.6.6：把版本 json 内部的 {@code id}（以及指向自己的 {@code inheritsFrom}）
+     * 改成新的实例名。
+     *
+     * <p>为什么必须做：启动器按 {@code id} 拼 jar 路径，json 里的 id 与文件夹名
+     * 不一致时游戏起不来。
+     *
+     * <p>用**文本级精确替换**而不是「Gson 解析→改→序列化」：版本 json 里可能带
+     * {@code -D} 参数、整合包的交叉引用等，整体序列化会丢字段/改顺序，
+     * 风险远大于收益。这里只动 {@code "id"} 那一处。
+     */
+    private static void rewriteJsonVersionId(File json, String oldName, String newName) {
+        if (json == null || !json.isFile() || oldName == null || newName == null
+                || oldName.equals(newName)) {
+            return;
+        }
+        try {
+            final String text = FileStringUtils.getStringFromFile(json.getAbsolutePath());
+            if (text == null || text.isEmpty()) {
+                return;
+            }
+            String out = text;
+            // 同时覆盖「有空格」与「紧凑」两种写法
+            out = out.replace("\"id\": \"" + oldName + "\"", "\"id\": \"" + newName + "\"");
+            out = out.replace("\"id\":\"" + oldName + "\"", "\"id\":\"" + newName + "\"");
+            out = out.replace("\"inheritsFrom\": \"" + oldName + "\"",
+                    "\"inheritsFrom\": \"" + newName + "\"");
+            out = out.replace("\"inheritsFrom\":\"" + oldName + "\"",
+                    "\"inheritsFrom\":\"" + newName + "\"");
+            if (!out.equals(text)) {
+                FileStringUtils.writeFile(json.getAbsolutePath(), out);
+            }
+        } catch (Throwable t) {
+            // 改不动就算了 —— 至少文件名对了，别让整个重命名失败
+            android.util.Log.w("QCL", "改写 json id 失败: " + t);
+        }
     }
 
     public static boolean copyDirectory(String str, String str2) {

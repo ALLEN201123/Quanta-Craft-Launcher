@@ -28,6 +28,17 @@ class SkinRenderer(context: Context) {
 
     private val model = GltfPlayerModel(appContext)
 
+    // ★★★ 1.6.6：点击人物的「往下压」脉冲（照 FCL SkinRenderer.squashTap）。
+    //   阻尼弹簧：t=0 瞬间压至最低点，然后振荡回弹 ——
+    //   玩家点一下人物，模型会像有弹性一样被按下去再弹回来。
+    private var elapsed = 0f
+    private var squashStart = -1f
+
+    // ★ 1.6.6：程序化动画（走/跑/飞/游泳/潜行/挥手/挥击/邦友的酒…）。
+    //   非 null 时**优先于** glTF clip：每帧算骨骼欧拉角写进 pose。
+    private var procAnimation: PlayerAnimation? = null
+    private var pose: GltfPose? = null
+
     /** 当前播放的动画 id（模型内烘焙 clip 名），默认待机 */
     var animationId: String = SkinAnimations.DEFAULT_ID
         private set
@@ -212,8 +223,45 @@ class SkinRenderer(context: Context) {
      */
     fun playAnimation(id: String) {
         val valid = SkinAnimations.validId(id)
-        model.playAnimation(valid)
-        animationId = model.animationId
+
+        // ★ 1.6.6：按 id 前缀分派 —— proc: 走程序化动画，clip: 走 glTF 关键帧
+        val proc = SkinAnimations.createProc(valid)
+        if (proc != null) {
+            procAnimation = proc
+            // 用默认 clip 打底（保持身体有基础姿态），真正的姿态由 proc 覆盖
+            model.playAnimation(SkinAnimations.CLIP_PREFIX + "idle")
+            animationId = valid
+            return
+        }
+
+        // glTF 片段：停掉程序化动画
+        procAnimation = null
+        model.playAnimation(valid.removePrefix(SkinAnimations.CLIP_PREFIX))
+        animationId = valid
+    }
+
+    /**
+     * ★ 1.6.6：点一下人物 —— 触发一次压扁回弹脉冲。
+     *
+     * <p>对应 FCL 的 {@code squashTap()}。玩家点模型时的反馈靠它，
+     * 不只是换动画，而是**真的把人物往下压一下**。
+     */
+    fun squashTap() {
+        squashStart = elapsed
+    }
+
+    /** 当前压扁系数（1 为原状）：阻尼弹簧脉冲。 */
+    private fun currentSquash(): Float {
+        if (squashStart < 0f) {
+            return 1f
+        }
+        val t = elapsed - squashStart
+        if (t > SQUASH_DURATION) {
+            squashStart = -1f
+            return 1f
+        }
+        return 1f - SQUASH_DEPTH * kotlin.math.exp(-SQUASH_DAMPING * t) *
+                kotlin.math.cos(SQUASH_FREQUENCY * t)
     }
 
     // ---- 渲染线程回调（由 SkinViewer 驱动）----
@@ -248,16 +296,43 @@ class SkinRenderer(context: Context) {
     }
 
     fun onDrawFrame(deltaSeconds: Float) {
+        elapsed += deltaSeconds
         consumePendingUpdate()
         GLES20.glClearColor(0f, 0f, 0f, 0f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         model.update(deltaSeconds)
+
+        // ★ 1.6.6：程序化动画 —— 每帧按 FCL 公式算姿态，写进 glTF 骨骼。
+        //   放在 model.update() 之后：clip 先铺好基础姿态，proc 再覆盖。
+        //
+        //   apply() 内部已经把 localMatrix 和 worldMatrix 都更新完了
+        //   （末尾调 model.recomputeWorld()）—— 少了那一步的话，
+        //   绘制读的还是 update() 里的旧 worldMatrix，改动完全不生效。
+        val proc = procAnimation
+        if (proc != null) {
+            val activeModel = model.currentActiveModel()
+            val p = pose ?: GltfPose(activeModel).also { pose = it }
+            p.begin()
+            proc.update(p, deltaSeconds)
+            p.apply()
+        }
 
         val distance = cameraDistance()
         Matrix.setLookAtM(viewMatrix, 0, 0f, 0f, distance, 0f, 0f, 0f, 0f, 1f, 0f)
         Matrix.multiplyMM(pvMatrix, 0, projMatrix, 0, viewMatrix, 0)
         // 模型整体旋转（拖动手势）：先 X 后 Y，与旧版固定管线旋转顺序一致
         Matrix.setIdentityM(wrapperMatrix, 0)
+
+        // ★ 1.6.6：点按压扁（照 FCL）—— 以**脚底**为支点，Y 压缩、XZ 等比鼓出。
+        //   放在旋转之前：这样压扁始终沿模型自身的上下轴，拖着转也不会歪。
+        val squash = currentSquash()
+        if (squash < 1f) {
+            val bulge = 1f + (1f - squash) * 0.5f
+            Matrix.translateM(wrapperMatrix, 0, 0f, SQUASH_PIVOT_Y, 0f)
+            Matrix.scaleM(wrapperMatrix, 0, bulge, squash, bulge)
+            Matrix.translateM(wrapperMatrix, 0, 0f, -SQUASH_PIVOT_Y, 0f)
+        }
+
         Matrix.rotateM(wrapperMatrix, 0, rotationX, 1f, 0f, 0f)
         Matrix.rotateM(wrapperMatrix, 0, rotationY, 0f, 1f, 0f)
         Matrix.multiplyMM(wrapperMvp, 0, pvMatrix, 0, wrapperMatrix, 0)
@@ -282,7 +357,17 @@ class SkinRenderer(context: Context) {
     // ---- 内部实现 ----
 
     private fun cameraDistance(): Float {
-        val distance = 4.5f + 16.5f / FOV_TAN / ZOOM / scale
+        // ★★★ 1.6.6 修「跳跃/挥手时手和头被切掉一部分」：
+        //
+        //   照 FCL 的公式，**必须加上 animation.cameraPullback**：
+        //     FCL SkinRenderer.cameraDistance():
+        //       4.5 + 16.5 / FOV_TAN / ZOOM / scale + animation.cameraPullback
+        //
+        //   HandsUpJumpingAnimation 声明了 cameraPullback = 4.2f
+        //   （蹦跳会把头顶推出取景上沿），漏掉这一项就等于没拉远，
+        //   于是跳到最高点时头和手被裁掉半截 —— 就是玩家看到的现象。
+        val pullback = procAnimation?.cameraPullback ?: 0f
+        val distance = 4.5f + 16.5f / FOV_TAN / ZOOM / scale + pullback
         return distance.coerceIn(10f, 256f)
     }
 
@@ -487,6 +572,18 @@ class SkinRenderer(context: Context) {
         private const val MIN_SCALE = 0.7f
         private const val MAX_SCALE = 2.0f
         private const val ROTATE_STEP = 2f
+
+        // ★ 1.6.6：点按压扁脉冲参数（照 FCL SkinRenderer companion object 原值）
+        /** 压扁深度（按下瞬间的压缩比例） */
+        private const val SQUASH_DEPTH = 0.08f
+        /** 阻尼系数：越大回弹越快停 */
+        private const val SQUASH_DAMPING = 10f
+        /** 振荡频率：越大抖得越欢 */
+        private const val SQUASH_FREQUENCY = 24f
+        /** 脉冲持续时间（秒），超过就当作结束 */
+        private const val SQUASH_DURATION = 1f
+        /** 压扁支点 Y（模型像素，脚底位置）—— 压的时候脚不动、上身往下沉 */
+        private const val SQUASH_PIVOT_Y = -16f
 
         private val FOV_TAN = tan(Math.toRadians(FOV / 2.0)).toFloat()
 

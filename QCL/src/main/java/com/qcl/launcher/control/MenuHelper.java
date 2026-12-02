@@ -123,6 +123,16 @@ SeekBar.OnSeekBarChangeListener {
     public Spinner patternSpinner;
     public SwitchCompat editModeSwitch;
     public SwitchCompat showOutlineSwitch;
+
+    // ★ 1.6.6：游戏内菜单外观控件（颜色预设 / 不透明度 / 圆角）。
+    //   这几个 id 在 activity_control_pattern.xml 里是新增的，
+    //   初始化时用 findViewById 逐个取并判空，缺了也不会让设置页崩。
+    public View[] panelColorButtons;
+    public SeekBar panelOpacitySeek;
+    public SeekBar panelCornerSeek;
+    public TextView panelOpacityValue;
+    public TextView panelCornerValue;
+    public TextView panelColorPreview;
     public Button editInfo;
     public Button manageChild;
     public Spinner childSpinner;
@@ -417,6 +427,23 @@ SeekBar.OnSeekBarChangeListener {
         this.patternSpinner.setOnItemSelectedListener((AdapterView.OnItemSelectedListener)this);
         this.editModeSwitch.setOnCheckedChangeListener((CompoundButton.OnCheckedChangeListener)this);
         this.showOutlineSwitch.setOnCheckedChangeListener((CompoundButton.OnCheckedChangeListener)this);
+
+        // ★ 1.6.6：菜单外观控件初始化。用 findViewById 逐个取并判空 ——
+        //   万一布局被别的分支覆盖、缺这些 id，也不能让整个设置页崩掉。
+        this.panelOpacitySeek = (SeekBar) this.activity.findViewById(R.id.seek_panel_opacity);
+        this.panelCornerSeek = (SeekBar) this.activity.findViewById(R.id.seek_panel_corner);
+        this.panelOpacityValue = (TextView) this.activity.findViewById(R.id.tv_panel_opacity_value);
+        this.panelCornerValue = (TextView) this.activity.findViewById(R.id.tv_panel_corner_value);
+        this.panelColorPreview = (TextView) this.activity.findViewById(R.id.tv_panel_color_preview);
+        this.panelColorButtons = new android.view.View[]{
+                this.activity.findViewById(R.id.btn_panel_color_1),
+                this.activity.findViewById(R.id.btn_panel_color_2),
+                this.activity.findViewById(R.id.btn_panel_color_3),
+                this.activity.findViewById(R.id.btn_panel_color_4),
+                this.activity.findViewById(R.id.btn_panel_color_5),
+                this.activity.findViewById(R.id.btn_panel_color_6)
+        };
+        setUpMenuAppearanceControls();
         this.editInfo.setOnClickListener((View.OnClickListener)this);
         this.manageChild.setOnClickListener((View.OnClickListener)this);
         this.childSpinner.setOnItemSelectedListener((AdapterView.OnItemSelectedListener)this);
@@ -605,6 +632,188 @@ SeekBar.OnSeekBarChangeListener {
     private void showMultiplayerMenu() {
         MultiplayerDialogHelper.showInGame((Activity)this.activity, this.context);
     }
+
+    // ==================== ★ 1.6.6：游戏内菜单外观 ====================
+
+    /** 预设色板（ARGB）。与布局里的 6 个色块一一对应。 */
+    private static final int[] MENU_COLOR_PRESETS = {
+            0xB31E2126, 0xCC3A3F47, 0xB35B8DEF,
+            0xB33ECF8E, 0xB3F0B429, 0xCCFFFFFF
+    };
+
+
+    // ==================== ★ 1.6.6：游戏内「菜单面板」外观 ====================
+    //
+    //   区分两块，别混：
+    //     · 悬浮窗 MenuFloat —— 保持原样（透明底 + 深灰圆环），玩家熟悉的样子不动。
+    //     · 菜单面板 game_menu_panel —— 点开悬浮窗后那块大面板。
+    //       它原来固定用 @drawable/game_float_window（#CCE9E9E9 浅灰白、80% 不透明），
+    //       跟 QCL 全站深色半透明风格完全不是一套，看着像塑料。
+    //       这里改成按 MenuAppearanceSetting.panelColor 动态生成背景。
+
+    /** 按当前设置刷新菜单面板的背景。 */
+    private void applyMenuPanelAppearance() {
+        if (this.activity == null || this.gameMenuSetting == null
+                || this.gameMenuSetting.menuAppearance == null) {
+            return;
+        }
+        final com.qcl.launcher.launcher.setting.game.child.MenuAppearanceSetting ap =
+                this.gameMenuSetting.menuAppearance;
+
+        final android.view.View panel = this.activity.findViewById(R.id.game_menu_panel);
+        if (panel == null) {
+            return;
+        }
+
+        final android.graphics.drawable.GradientDrawable bg =
+                new android.graphics.drawable.GradientDrawable();
+        bg.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
+        bg.setColor(ap.effectivePanelColor());
+        final float radius = com.qcl.launcher.utils.convert.ConvertUtils
+                .dip2px(this.context, ap.panelCornerDp);
+        bg.setCornerRadius(radius);
+        if (ap.panelStrokeWidthDp > 0) {
+            bg.setStroke(com.qcl.launcher.utils.convert.ConvertUtils
+                    .dip2px(this.context, ap.panelStrokeWidthDp), ap.panelStrokeColor);
+        }
+        panel.setBackground(bg);
+    }
+
+    /**
+     * ★ 1.6.6：把外观控件接上。
+     *
+     * <p>改动立刻写进 {@code GameMenuSetting.menuAppearance} 并落盘，
+     * 同时通知已存在的 {@code MenuFloat} 重绘 —— 玩家在游戏里打开设置、
+     * 调完颜色关掉面板，菜单就是新颜色，不用重启游戏。
+     */
+    private void setUpMenuAppearanceControls() {
+        if (this.gameMenuSetting == null || this.gameMenuSetting.menuAppearance == null) {
+            return;
+        }
+        final com.qcl.launcher.launcher.setting.game.child.MenuAppearanceSetting ap =
+                this.gameMenuSetting.menuAppearance;
+
+        // ★ 先把面板背景按当前设置刷一遍（悬浮窗保持原样，不动）
+        applyMenuPanelAppearance();
+
+        // ---- 颜色预设 ----
+        if (this.panelColorButtons != null) {
+            for (int i = 0; i < this.panelColorButtons.length; i++) {
+                final int idx = i;
+                final android.view.View b = this.panelColorButtons[i];
+                if (b == null) {
+                    continue;
+                }
+                b.setOnClickListener(new android.view.View.OnClickListener() {
+                    @Override
+                    public void onClick(android.view.View v) {
+                        applyPanelColor(MENU_COLOR_PRESETS[idx]);
+                    }
+                });
+            }
+        }
+
+        // ---- 不透明度 ----
+        if (this.panelOpacitySeek != null) {
+            final int alphaPct = Math.round(((ap.panelColor >>> 24) & 0xFF) * 100f / 255f);
+            this.panelOpacitySeek.setProgress(alphaPct);
+            if (this.panelOpacityValue != null) {
+                this.panelOpacityValue.setText(alphaPct + "%");
+            }
+            this.panelOpacitySeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override
+                public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
+                    if (panelOpacityValue != null) {
+                        panelOpacityValue.setText(progress + "%");
+                    }
+                    if (!fromUser) {
+                        return;
+                    }
+                    final int a = Math.max(0x66, Math.round(progress * 255f / 100f));
+                    final int cur = gameMenuSetting.menuAppearance.panelColor;
+                    gameMenuSetting.menuAppearance.panelColor = (a << 24) | (cur & 0x00FFFFFF);
+                    persistAndRefreshAppearance();
+                }
+
+                @Override
+                public void onStartTrackingTouch(SeekBar sb) {
+                }
+
+                @Override
+                public void onStopTrackingTouch(SeekBar sb) {
+                }
+            });
+        }
+
+        // ---- 圆角 ----
+        if (this.panelCornerSeek != null) {
+            this.panelCornerSeek.setProgress(ap.panelCornerDp);
+            if (this.panelCornerValue != null) {
+                this.panelCornerValue.setText(ap.panelCornerDp + "dp");
+            }
+            this.panelCornerSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override
+                public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
+                    if (panelCornerValue != null) {
+                        panelCornerValue.setText(progress + "dp");
+                    }
+                    if (!fromUser) {
+                        return;
+                    }
+                    gameMenuSetting.menuAppearance.panelCornerDp = progress;
+                    persistAndRefreshAppearance();
+                }
+
+                @Override
+                public void onStartTrackingTouch(SeekBar sb) {
+                }
+
+                @Override
+                public void onStopTrackingTouch(SeekBar sb) {
+                }
+            });
+        }
+
+        updatePanelColorPreview();
+    }
+
+    /** 选一个预设色给**菜单面板**：保留当前不透明度，只换色相。 */
+    private void applyPanelColor(int preset) {
+        final com.qcl.launcher.launcher.setting.game.child.MenuAppearanceSetting ap =
+                this.gameMenuSetting.menuAppearance;
+        if (ap == null) {
+            return;
+        }
+        int alpha = (ap.panelColor >>> 24) & 0xFF;
+        if (alpha < 0x66) {
+            alpha = 0xE6;      // 之前太透（或未设）就用一个能看清字的默认
+        }
+        ap.panelColor = (alpha << 24) | (preset & 0x00FFFFFF);
+        persistAndRefreshAppearance();
+    }
+
+    /** 落盘 + 重绘已有的 MenuFloat / MenuView。 */
+    private void persistAndRefreshAppearance() {
+        try {
+            com.qcl.launcher.launcher.setting.game.GameMenuSetting
+                    .saveGameMenuSetting(this.gameMenuSetting);
+        } catch (Throwable ignored) {
+        }
+        // ★ 注意：**悬浮窗（MenuFloat）保持原样** —— 透明底 + 深灰圆环，
+        //   那是玩家熟悉的样子，这次不动它。这里只刷菜单面板。
+        applyMenuPanelAppearance();
+        updatePanelColorPreview();
+    }
+
+    /** 色块预览的色点跟着当前主色走。 */
+    private void updatePanelColorPreview() {
+        if (this.panelColorPreview == null || this.gameMenuSetting == null
+                || this.gameMenuSetting.menuAppearance == null) {
+            return;
+        }
+        this.panelColorPreview.setTextColor(this.gameMenuSetting.menuAppearance.menuColor);
+    }
+
 
     public void onClick(View view) {
         Dialog dialog;

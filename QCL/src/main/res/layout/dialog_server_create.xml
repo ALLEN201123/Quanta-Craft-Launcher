@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ★ 1.6.6：创建服务端对话框。
+
+  分三段：服务器名称 / 服务端核心 / 游戏版本。
+  核心与版本用 Spinner 而不是自绘列表 —— QCL 的 JavaManageDialog 等已有
+  Spinner 用法，样式统一，而且不用自己处理选中态。
+
+  ★ 版本列表是异步拉的（要请求上游 API），所以版本 Spinner 在拉取完成前
+    disabled=true，并显示「加载中」。这点由 ServerCreateDialog 控制。
+-->
+<ScrollView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:maxHeight="520dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <!-- 服务器名称 -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/server_ui_name"
+            android:textSize="13sp"
+            android:textColor="?android:attr/textColorSecondary" />
+
+        <EditText
+            android:id="@+id/server_create_name"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:singleLine="true"
+            android:hint="@string/server_ui_name"
+            android:inputType="text" />
+
+        <!-- 服务端核心 -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="@string/server_ui_core"
+            android:textSize="13sp"
+            android:textColor="?android:attr/textColorSecondary" />
+
+        <Spinner
+            android:id="@+id/server_create_core"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:minHeight="48dp" />
+
+        <!-- 游戏版本 -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="@string/server_ui_version"
+            android:textSize="13sp"
+            android:textColor="?android:attr/textColorSecondary" />
+
+        <Spinner
+            android:id="@+id/server_create_version"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:minHeight="48dp"
+            android:enabled="false" />
+
+        <!-- ★ 1.6.6：显示快照 / 远古版 -->
+        <!--   之前只有正式版，b1.7.3 这类 old_beta/old_alpha 根本选不到，
+               快照也没有。勾上这里就都列出来。 -->
+        <CheckBox
+            android:id="@+id/server_create_show_all"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/server_ui_show_snapshots"
+            android:textSize="13sp" />
+
+        <!-- 正版验证开关（默认关闭 = 离线模式，局域网/朋友直连即可进入） -->
+        <CheckBox
+            android:id="@+id/server_create_online_mode"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/server_ui_online_mode"
+            android:textSize="13sp" />
+
+        <!-- 进度/错误提示 -->
+        <TextView
+            android:id="@+id/server_create_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:textSize="12sp"
+            android:textColor="?android:attr/textColorSecondary"
+            android:visibility="gone" />
+
+    </LinearLayout>
+</ScrollView>
