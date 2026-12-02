@@ -69,7 +69,8 @@ public class ServerCreateDialog extends AlertDialog implements DialogInterface.O
          * @param mcVersion   游戏版本
          * @param onlineMode  是否开启正版验证（false = 离线模式，任何账号都能进）
          */
-        void onServerCreate(String displayName, String coreId, String mcVersion, boolean onlineMode);
+        void onServerCreate(String displayName, String coreId, String mcVersion,
+                            boolean onlineMode, int memoryMb);
     }
 
     private final List<CoreOption> coreOptions;
@@ -95,6 +96,10 @@ public class ServerCreateDialog extends AlertDialog implements DialogInterface.O
 
     /** ★ 1.6.6：正版验证开关（默认关闭 = 离线模式）。 */
     private android.widget.CheckBox onlineModeBox;
+
+    /** ★ 1.6.7：内存分配滑条（玩家自由设置堆大小）。 */
+    private android.widget.SeekBar memSeek;
+    private android.widget.TextView memLabel;
     private boolean showAllVersions = true;
 
     private EditText nameInput;
@@ -103,6 +108,39 @@ public class ServerCreateDialog extends AlertDialog implements DialogInterface.O
     private TextView statusText;
 
     /** 当前核心对应的版本列表（换核心时整体替换）。 */
+    /**
+     * ★ 1.6.7：内存分配范围与步进。
+     *
+     * <p>512MB ~ 8192MB，每步 128MB（共 60 步）。
+     * 为什么不给更小：MC 1.18+ 服务端低于 512MB 基本必崩。
+     * 为什么不给更大：Android 单进程 8GB 已经接近多数手机的物理上限，
+     * 再大只会被 LMK 杀掉，反而更不稳。
+     */
+    private static final int MEM_MIN_MB = 512;
+    private static final int MEM_STEP_MB = 128;
+    private static final int MEM_MAX_STEPS = 60;      // 512 + 60*128 = 8192
+    private static final int MEM_DEFAULT_STEPS = 4;   // 512 + 4*128 = 1024
+
+    /** 当前滑条对应的 MB 值。 */
+    private int selectedMemoryMb() {
+        if (this.memSeek == null) {
+            return MEM_MIN_MB + MEM_DEFAULT_STEPS * MEM_STEP_MB;
+        }
+        return MEM_MIN_MB + this.memSeek.getProgress() * MEM_STEP_MB;
+    }
+
+    /** 刷新「服务端内存：xxxx MB」那行文字。 */
+    private void updateMemLabel() {
+        if (this.memLabel == null) {
+            return;
+        }
+        try {
+            this.memLabel.setText(this.memLabel.getContext()
+                    .getString(com.qcl.launcher.R.string.server_ui_memory_mb, selectedMemoryMb()));
+        } catch (Throwable ignored) {
+        }
+    }
+
     private final List<String> versions = new ArrayList<String>();
     private ArrayAdapter<String> versionAdapter;
 
@@ -141,6 +179,29 @@ public class ServerCreateDialog extends AlertDialog implements DialogInterface.O
         // ★ 1.6.6：快照/远古版开关
         this.showAllBox = (android.widget.CheckBox) root.findViewById(R.id.server_create_show_all);
         this.onlineModeBox = (android.widget.CheckBox) root.findViewById(R.id.server_create_online_mode);
+
+        // ★ 1.6.7：内存分配滑条（512MB ~ 8192MB，步进 128MB）
+        this.memSeek = (android.widget.SeekBar) root.findViewById(R.id.server_create_mem);
+        this.memLabel = (android.widget.TextView) root.findViewById(R.id.server_create_mem_label);
+        if (this.memSeek != null) {
+            this.memSeek.setMax(MEM_MAX_STEPS);
+            this.memSeek.setProgress(MEM_DEFAULT_STEPS);
+            this.memSeek.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+                @Override
+                public void onProgressChanged(android.widget.SeekBar sb, int progress, boolean fromUser) {
+                    updateMemLabel();
+                }
+
+                @Override
+                public void onStartTrackingTouch(android.widget.SeekBar sb) {
+                }
+
+                @Override
+                public void onStopTrackingTouch(android.widget.SeekBar sb) {
+                }
+            });
+            updateMemLabel();
+        }
         if (this.showAllBox != null) {
             this.showAllBox.setChecked(true);
             this.showAllVersions = true;
@@ -365,7 +426,7 @@ public class ServerCreateDialog extends AlertDialog implements DialogInterface.O
 
         if (this.callback != null) {
             final boolean online = this.onlineModeBox != null && this.onlineModeBox.isChecked();
-            this.callback.onServerCreate(name, coreId, mcVersion, online);
+            this.callback.onServerCreate(name, coreId, mcVersion, online, selectedMemoryMb());
         }
     }
 

@@ -51,7 +51,9 @@ object AnimationPickerDialog {
         current: String?,
         solidLayerOn: Boolean,
         onPick: OnPick,
-        onSolidLayerToggle: ((Boolean) -> Unit)? = null
+        onSolidLayerToggle: ((Boolean) -> Unit)? = null,
+        avatarHatOn: Boolean = true,
+        onAvatarHatToggle: ((Boolean) -> Unit)? = null
     ) {
         val density = ctx.resources.displayMetrics.density
         fun dp(v: Int) = (v * density).toInt()
@@ -88,6 +90,40 @@ object AnimationPickerDialog {
                 isChecked = solidLayerOn
                 setOnCheckedChangeListener { _, checked ->
                     onSolidLayerToggle?.invoke(checked)
+                }
+            }
+            row.addView(sw)
+
+            box.addView(row, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(6); bottomMargin = dp(6) })
+        }
+
+        // ★ 1.6.7：右侧账号头像的「帽子层」开关。
+        //
+        //   为什么单独一个开关：2D 头像和 3D 模型的第二层是**两件独立的东西** ——
+        //   FCL 的 toAvatar 里帽层是无条件画的，跟 3D 皮肤层开关毫无关系。
+        //   但玩家有时就是想让头像干净一点，所以给一个独立开关。
+        run {
+            val row = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(14), dp(13), dp(14), dp(13))
+                background = rowBackground(ctx, false)
+            }
+            val label = TextView(ctx).apply {
+                text = "头像帽子层"
+                textSize = 14f
+                setTextColor(textPrimary(ctx))
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            row.addView(label)
+
+            val sw = android.widget.Switch(ctx).apply {
+                isChecked = avatarHatOn
+                setOnCheckedChangeListener { _, checked ->
+                    onAvatarHatToggle?.invoke(checked)
                 }
             }
             row.addView(sw)

@@ -72,6 +72,16 @@ public final class ServerProcessLauncher {
     }
 
     private final String javaHome;
+
+    /**
+     * ★ 1.6.7：APK 的 native library 目录（{@code .../lib/x86_64} 之类）。
+     *
+     * <p>JRE 的 {@code bin/java} 是 NDK 桩，依赖 {@code libc++_shared.so}，
+     * 而那个 so 只存在于这里。exec 子进程不会继承应用的 native 路径，
+     * 所以必须显式加进 {@code LD_LIBRARY_PATH}，否则报
+     * {@code library "libc++_shared.so" not found}。
+     */
+    private String nativeLibraryDir;
     private final String serverDir;
     private final List<String> programArgs;
 
@@ -88,6 +98,97 @@ public final class ServerProcessLauncher {
         this.javaHome = javaHome;
         this.serverDir = serverDir;
         this.programArgs = programArgs == null ? new ArrayList<String>() : programArgs;
+    }
+
+    /**
+     * ★ 1.6.7：设置 APK 的 native library 目录并顺手补齐缺的 so。
+     *
+     * <p>为什么要单独一个 setter 而不是改构造函数签名：
+     * 调用方只有一个（{@code ServerHostActivity}），但改签名会连带改所有
+     * 反射/测试引用；用 setter 更稳，也方便以后再加。
+     *
+     * <p>{@code nativeLibraryDir} 通常是 {@code context.getApplicationInfo().nativeLibraryDir}，
+     * 形如 {@code /data/app/.../lib/x86_64}。
+     */
+    public ServerProcessLauncher setNativeLibraryDir(String dir) {
+        this.nativeLibraryDir = dir;
+        // 顺手把 bin/java 依赖的 so 复制进 JRE/lib，双保险：
+        // 即使 LD_LIBRARY_PATH 因 ROM 限制没生效，也能从 JRE/lib 找到。
+        try {
+            ensureJreSharedLibs(dir);
+        } catch (Throwable t) {
+            Log.w(TAG, "复制共享库失败: " + t);
+        }
+        return this;
+    }
+
+    /**
+     * ★ 1.6.7：把 JRE 的 {@code bin/java} 依赖、但 JRE 包里没有的 so 从 APK lib 目录补进来。
+     *
+     * <p>实测缺的是 {@code libc++_shared.so}（NDK 启动器桩链接它）。
+     * 只补它一个就够 —— 其它 so（libjli / libjvm）JRE 包里自带。
+     */
+    private void ensureJreSharedLibs(String nativeLibDir) {
+        if (nativeLibDir == null || nativeLibDir.isEmpty()) {
+            return;
+        }
+        final File libDir = new File(new File(this.javaHome, "lib"), archDirName());
+        final File libDirFlat = new File(this.javaHome, "lib");
+        final String[] wanted = {"libc++_shared.so"};
+        for (String name : wanted) {
+            final File src = new File(nativeLibDir, name);
+            if (!src.isFile()) {
+                continue;
+            }
+            for (File dstDir : new File[]{libDir, libDirFlat}) {
+                if (!dstDir.isDirectory()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    dstDir.mkdirs();
+                }
+                final File dst = new File(dstDir, name);
+                try {
+                    if (dst.isFile() && dst.length() == src.length()) {
+                        // 已存在且大小一致，跳过
+                    } else {
+                        copyFile(src, dst);
+                    }
+                    //noinspection ResultOfMethodCallIgnored
+                    dst.setReadable(true, false);
+                    //noinspection ResultOfMethodCallIgnored
+                    dst.setExecutable(true, false);
+                } catch (Throwable t) {
+                    Log.w(TAG, "复制 " + name + " 到 " + dstDir + " 失败: " + t);
+                }
+            }
+        }
+    }
+
+    private static void copyFile(File src, File dst) throws java.io.IOException {
+        java.io.InputStream in = null;
+        java.io.OutputStream out = null;
+        try {
+            in = new java.io.FileInputStream(src);
+            out = new java.io.FileOutputStream(dst);
+            final byte[] buf = new byte[64 * 1024];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+            }
+            out.flush();
+        } finally {
+            if (in != null) {
+                try {
+                    in.close();
+                } catch (Throwable ignored) {
+                }
+            }
+            if (out != null) {
+                try {
+                    out.close();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
     }
 
     // ---------------------------------------------------------------- 预检
@@ -191,8 +292,11 @@ public final class ServerProcessLauncher {
             return false;
         }
         final File java = new File(bin, "java");
-        if (java.isFile() && java.canExecute()) {
-            return true;   // 已经是可执行的，不用动
+        // ★ 1.6.7：不要「已经是可执行就直接 return true」——
+        //   实测出现过 bin/java 有 +x 但**其它 bin 下的桩**没有的情况，
+        //   一律补一遍更稳（幂等，代价只是一次 chmod）。
+        if (java.isFile() && java.canExecute() && countNonExecutable(bin) == 0) {
+            return true;
         }
         // ① Java 层方式
         boolean ok = false;
@@ -210,6 +314,21 @@ public final class ServerProcessLauncher {
             Log.w(TAG, "chmod 失败: " + t);
         }
         return ok;
+    }
+
+    /** ★ 1.6.7：统计 bin 目录下缺执行位的普通文件个数。 */
+    private static int countNonExecutable(File dir) {
+        final File[] fs = dir.listFiles();
+        if (fs == null) {
+            return 0;
+        }
+        int n = 0;
+        for (File f : fs) {
+            if (f.isFile() && !f.canExecute()) {
+                n++;
+            }
+        }
+        return n;
     }
 
     // ---------------------------------------------------------------- 启动
@@ -310,6 +429,25 @@ public final class ServerProcessLauncher {
                 + ":" + new File(this.javaHome, "lib").getAbsolutePath();
         final String oldLd = env.get("LD_LIBRARY_PATH");
         final StringBuilder ldBuf = new StringBuilder(ld);
+        // ★★★★★ 1.6.7 修「服务端退出码 126 / Permission denied / libc++_shared.so not found」：
+        //
+        //   现象（真机日志）：
+        //     /system/bin/sh: .../JRE25/bin/java: Permission denied
+        //     服务端退出码 = 126
+        //   chmod 755 之后再试，变成：
+        //     CANNOT LINK EXECUTABLE ".../bin/java":
+        //     library "libc++_shared.so" not found: needed by main executable
+        //
+        //   根因：JRE 里的 bin/java 是 **NDK 编译的启动器桩**（7048 字节，ELF shared object），
+        //   它链接了 libc++_shared.so。这个 so 不在 JRE 目录里，而在 **APK 的 lib/<abi>/**
+        //   （由 Android 安装时解出）。
+        //
+        //   进程内 JVM 时由 Android 的 classloader 自动带上，但 exec 子进程是**全新进程**，
+        //   不会继承应用的 native library 路径 ⇒ 必须显式塞进 LD_LIBRARY_PATH。
+        final String nativeLibDir = this.nativeLibraryDir;
+        if (nativeLibDir != null && !nativeLibDir.isEmpty()) {
+            ldBuf.append(":").append(nativeLibDir);
+        }
         // ★ Android 版 JNA 目录也并进搜索路径（与上面的 -Djna.boot.library.path 双保险）
         final File jnaForLd = findAndroidJnaDir();
         if (jnaForLd != null) {

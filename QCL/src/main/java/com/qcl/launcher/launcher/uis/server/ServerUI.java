@@ -976,8 +976,9 @@ public class ServerUI extends BaseUI implements View.OnClickListener {
                 this.activity, opts, new ServerCreateDialog.Callback() {
                     @Override
                     public void onServerCreate(String displayName, String coreId,
-                                               String mcVersion, boolean onlineMode) {
-                        startCreate(displayName, coreId, mcVersion, onlineMode);
+                                               String mcVersion, boolean onlineMode,
+                                               int memoryMb) {
+                        startCreate(displayName, coreId, mcVersion, onlineMode, memoryMb);
                     }
                 });
         dlg.show();
@@ -993,7 +994,8 @@ public class ServerUI extends BaseUI implements View.OnClickListener {
      * 显示名可能带空格/斜杠/emoji，直接当目录名在部分设备上会失败。
      */
     private void startCreate(final String displayName, final String coreId,
-                             final String mcVersion, final boolean onlineMode) {
+                             final String mcVersion, final boolean onlineMode,
+                             final int memoryMb) {
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -1010,6 +1012,10 @@ public class ServerUI extends BaseUI implements View.OnClickListener {
                 final ServerConfig cfg = ServerConfig.create(displayName, coreId, mcVersion, dir);
                 // ★ 1.6.6：正版验证开关（玩家在创建对话框里选）
                 cfg.onlineMode = onlineMode;
+                // ★ 1.6.7：玩家在创建对话框里选的内存（512~8192 MB）
+                if (memoryMb > 0) {
+                    cfg.maxMemoryMb = memoryMb;
+                }
                 final com.qcl.launcher.launcher.server.ServerCore core =
                         com.qcl.launcher.launcher.server.ServerCore.fromId(coreId);
                 if (core != null) {

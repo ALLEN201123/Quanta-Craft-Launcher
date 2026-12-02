@@ -92,6 +92,38 @@
             android:textSize="13sp" />
 
         <!-- 进度/错误提示 -->
+        <!-- 内存分配（玩家自由设置堆大小） -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/server_create_mem_label"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/server_ui_memory_mb"
+                android:textSize="13sp"
+                android:textColor="?android:attr/textColorPrimary" />
+
+            <SeekBar
+                android:id="@+id/server_create_mem"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:max="57"
+                android:progress="6" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/server_ui_memory_hint"
+                android:textSize="11sp"
+                android:textColor="?android:attr/textColorSecondary" />
+        </LinearLayout>
+
+
         <TextView
             android:id="@+id/server_create_status"
             android:layout_width="match_parent"

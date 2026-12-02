@@ -398,7 +398,13 @@ public class ServerHostActivity extends Activity {
             @Override
             public void run() {
                 final ServerProcessLauncher launcher =
-                        new ServerProcessLauncher(javaHome, serverDir, args);
+                        new ServerProcessLauncher(javaHome, serverDir, args)
+                        // ★ 1.6.7：把 APK 的 lib 目录交给启动器 ——
+                        //   JRE 的 bin/java 是 NDK 桩，依赖 libc++_shared.so，
+                        //   那个 so 只在 APK lib 目录里。不传的话 exec 会报
+                        //   library "libc++_shared.so" not found（退出码 126）。
+                        .setNativeLibraryDir(
+                                getApplicationInfo().nativeLibraryDir);
                 ServerHostActivity.this.launcher = launcher;
 
                 appendLog("以独立子进程方式启动（exec，不占用本进程 JVM 名额）…");

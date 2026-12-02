@@ -1,6 +1,43 @@
 {
   "announcements": [
     {
+      "id": 117,
+      "significant": true,
+      "outdated": false,
+      "minVersion": 0,
+      "maxVersion": 2147483647,
+      "specificLang": [],
+      "title": [
+        {
+          "lang": "zh_CN",
+          "text": "QCL 1.6.7：开服能用了 + 头像双层皮肤 + 内存自由分配"
+        },
+        {
+          "lang": "zh_TW",
+          "text": "QCL 1.6.7：開服能用了 + 頭像雙層皮膚 + 記憶體自由分配"
+        },
+        {
+          "lang": "en_US",
+          "text": "QCL 1.6.7: server hosting works, two-layer avatars, custom memory"
+        }
+      ],
+      "date": "2026-12-02",
+      "content": [
+        {
+          "lang": "zh_CN",
+          "text": "【1.6.7：开服能用了 + 头像双层皮肤 + 内存自由分配】\n\n这一版主要是把 1.6.6 遗留的坑填掉，另外补了几处该有的细节。\n\n━━━ 一、开服终于真的能启动了 ━━━\n\n1.6.6 加了「服务端跑独立进程」之后，很多人反馈一点启动就崩，\n日志里是 `Permission denied` 或 `libc++_shared.so not found`。\n**这跟 MC 版本没关系** —— 换成 26.3、1.21.11、b1.7.3 都一样报错，\n因为它发生在 JVM 还没起来的阶段。\n\n真因有三层：\n  · JRE 里的 bin/java 权限是 600（没有执行位）\n  · 它是 NDK 编译的启动器桩，链接 libc++_shared.so\n  · 那个 so 只在 APK 的 lib 目录里，独立子进程不会自动继承这个路径\n    （以前用进程内 JVM 时由系统自动带，所以没暴露）\n\n现在三处都修了：补齐执行权限、把 so 复制进 JRE、并把 APK 的 lib 目录\n加进子进程的库搜索路径。实测能正常到 `Done (0.592s)!`。\n\n━━━ 二、服务端内存可以自己调了 ━━━\n\n创建服务器时多了一条内存滑条：\n\n  512 MB ~ 8192 MB，每步 128 MB\n\n默认 1024 MB。给太大容易被系统当成内存大户杀掉，给太小服务端会内存不足 ——\n按手机剩余内存挑就行，滑条下方有说明。\n\n━━━ 三、右侧账号头像有双层皮肤了 ━━━\n\n以前右侧那个小头像**只有一张脸**，没有帽子层。现在照 FCL 的画法合成：\n\n  · 脸层内缩一点画在中心\n  · 帽子层（皮肤图 40,8 那块）铺满整张头像，叠在外圈\n\n于是就有了「外圈一层皮层、里面一张脸」的双层质感。\n\n**并且可以在动作面板里单独关掉**：长按人物打开面板，\n多了一个「头像帽子层」开关 —— 关掉后右侧头像只剩脸，打开恢复。\n这个开关**和「3D 皮肤层」是两个独立的设置**，互不影响\n（FCL 里这两件事本来就无关）。\n\n关闭后头像是**立即刷新**的，不用关掉面板再看。\n\n━━━ 四、账号皮肤弹窗的腿修好了 ━━━\n\n1.6.6 加了更多动作之后，账号皮肤弹窗里的人物出现：\n  · 一只脚在前、一只脚在后\n  · 腿和身体不连接\n  · 一直重复做奇怪动作\n\n原因是渲染器初始化时把**带前缀的动画 id**（`proc:walking`）\n直接喂给了只认裸 clip 名的模型接口，clip 状态机就卡在异常状态。\n现在改成走正确的前缀分派，人物是并排站立的正常姿态。\n\n━━━ 五、其他 ━━━\n\n· 3D 皮肤层的第二层判定改回 FCL 1.3.4.9 的 `== 255`\n  （旧注释引用的 `>= 26` 是 2026-10 的旧值，FCL 已经改过）\n\n━━━ 已知限制 ━━━\n\n· 服务端跑在独立进程里，运行期间请保持应用在前台\n· STUN 打洞对对称型 NAT 无效（部分移动网络），此时请用 frp\n· 樱花 / 魅 frp 需要实名，这是服务方的要求\n· universal 包仅供本地测试：MuMu 等模拟器会把它强装成 arm64 转译，\n  而 JRE 按物理 CPU 选 x86_64，进程与 JRE 不匹配 ⇒ 游戏进不去。\n  模拟器用 x86_64 包，真机用 arm64 / arm 包。\n\n—— 遇到问题请到 QQ 群反馈，记得带上版本号、手机型号、Android 版本和日志。"
+        },
+        {
+          "lang": "zh_TW",
+          "text": "【1.6.7：开服能用了 + 头像双层皮肤 + 内存自由分配】\n\n这一版主要是把 1.6.6 遗留的坑填掉，另外补了几处该有的细节。\n\n━━━ 一、开服终于真的能启动了 ━━━\n\n1.6.6 加了「服务端跑独立进程」之后，很多人反馈一点启动就崩，\n日志里是 `Permission denied` 或 `libc++_shared.so not found`。\n**这跟 MC 版本没关系** —— 换成 26.3、1.21.11、b1.7.3 都一样报错，\n因为它发生在 JVM 还没起来的阶段。\n\n真因有三层：\n  · JRE 里的 bin/java 权限是 600（没有执行位）\n  · 它是 NDK 编译的启动器桩，链接 libc++_shared.so\n  · 那个 so 只在 APK 的 lib 目录里，独立子进程不会自动继承这个路径\n    （以前用进程内 JVM 时由系统自动带，所以没暴露）\n\n现在三处都修了：补齐执行权限、把 so 复制进 JRE、并把 APK 的 lib 目录\n加进子进程的库搜索路径。实测能正常到 `Done (0.592s)!`。\n\n━━━ 二、服务端内存可以自己调了 ━━━\n\n创建服务器时多了一条内存滑条：\n\n  512 MB ~ 8192 MB，每步 128 MB\n\n默认 1024 MB。给太大容易被系统当成内存大户杀掉，给太小服务端会内存不足 ——\n按手机剩余内存挑就行，滑条下方有说明。\n\n━━━ 三、右侧账号头像有双层皮肤了 ━━━\n\n以前右侧那个小头像**只有一张脸**，没有帽子层。现在照 FCL 的画法合成：\n\n  · 脸层内缩一点画在中心\n  · 帽子层（皮肤图 40,8 那块）铺满整张头像，叠在外圈\n\n于是就有了「外圈一层皮层、里面一张脸」的双层质感。\n\n**并且可以在动作面板里单独关掉**：长按人物打开面板，\n多了一个「头像帽子层」开关 —— 关掉后右侧头像只剩脸，打开恢复。\n这个开关**和「3D 皮肤层」是两个独立的设置**，互不影响\n（FCL 里这两件事本来就无关）。\n\n关闭后头像是**立即刷新**的，不用关掉面板再看。\n\n━━━ 四、账号皮肤弹窗的腿修好了 ━━━\n\n1.6.6 加了更多动作之后，账号皮肤弹窗里的人物出现：\n  · 一只脚在前、一只脚在后\n  · 腿和身体不连接\n  · 一直重复做奇怪动作\n\n原因是渲染器初始化时把**带前缀的动画 id**（`proc:walking`）\n直接喂给了只认裸 clip 名的模型接口，clip 状态机就卡在异常状态。\n现在改成走正确的前缀分派，人物是并排站立的正常姿态。\n\n━━━ 五、其他 ━━━\n\n· 3D 皮肤层的第二层判定改回 FCL 1.3.4.9 的 `== 255`\n  （旧注释引用的 `>= 26` 是 2026-10 的旧值，FCL 已经改过）\n\n━━━ 已知限制 ━━━\n\n· 服务端跑在独立进程里，运行期间请保持应用在前台\n· STUN 打洞对对称型 NAT 无效（部分移动网络），此时请用 frp\n· 樱花 / 魅 frp 需要实名，这是服务方的要求\n· universal 包仅供本地测试：MuMu 等模拟器会把它强装成 arm64 转译，\n  而 JRE 按物理 CPU 选 x86_64，进程与 JRE 不匹配 ⇒ 游戏进不去。\n  模拟器用 x86_64 包，真机用 arm64 / arm 包。\n\n—— 遇到问题请到 QQ 群反馈，记得带上版本号、手机型号、Android 版本和日志。"
+        },
+        {
+          "lang": "en_US",
+          "text": "[1.6.7: server hosting works, two-layer avatars, custom memory]\n\nMostly fixing what 1.6.6 left behind, plus a few missing details.\n\n=== 1. Server hosting actually starts now ===\n\nAfter 1.6.6 moved the server into its own process, many of you hit an\nimmediate crash with `Permission denied` or `libc++_shared.so not found`.\nThis has nothing to do with the MC version - it happens before the JVM\neven starts, so 26.3, 1.21.11 and b1.7.3 all fail the same way.\n\nThree layers to it:\n  - bin/java inside the JRE had mode 600 (no execute bit)\n  - it is an NDK-built launcher stub that links libc++_shared.so\n  - that .so only exists in the APK's lib dir, and a child process started\n    with exec does not inherit that path (the in-process JVM used to get it\n    from the system, which is why nobody noticed)\n\nAll three are fixed: execute bits are restored, the .so is copied into the\nJRE, and the APK lib dir is added to the child's library search path.\nVerified: reaches `Done (0.592s)!`.\n\n=== 2. Server memory is now yours to set ===\n\nThe create-server dialog has a memory slider: 512 MB to 8192 MB in 128 MB\nsteps, default 1024 MB. Too much gets you killed by the system, too little\nstarves the server - pick according to your free RAM.\n\n=== 3. The account avatar has two layers ===\n\nThe small avatar on the right used to be just a face, no hat layer. It is\nnow composited the way FCL does it:\n  - the face is drawn inset in the centre\n  - the hat layer (skin texture at 40,8) fills the whole avatar on top\n\nThat gives the two-layer look - an outer skin ring around the face.\n\nIt can also be turned off on its own: long-press the character to open the\nanimation panel, where a new \"Avatar hat layer\" switch removes the hat.\nThis is a separate setting from \"3D skin layer\" - they do not affect each\nother (in FCL they are unrelated too). The change applies instantly.\n\n=== 4. Legs in the skin dialog are fixed ===\n\nAfter the extra animations in 1.6.6, the character in the skin dialog had\none foot forward, one back, legs detached from the body, and kept doing\nodd repeated motions. The renderer was feeding a prefixed animation id\n(`proc:walking`) into an API that only accepts bare clip names, leaving\nthe clip state machine stuck. Now it dispatches on the prefix correctly\nand the character stands with both feet together.\n\n=== 5. Also ===\n\n- The 3D skin layer's second-layer test is back to FCL 1.3.4.9's `== 255`\n  (the `>= 26` in an old comment was a 2026-10 value that FCL has since\n  changed)\n\n=== Known limits ===\n\n- The server runs in its own process; keep the app in the foreground\n- STUN does not work behind symmetric NAT (some mobile carriers) - use frp\n- SakuraFrp / MeFrp require real-name verification from the provider\n- universal is for local testing only: MuMu and similar emulators force it\n  to arm64 translation while the JRE picks x86_64 by physical CPU, so the\n  game will not start. Use x86_64 on emulators, arm64/arm on phones."
+        }
+      ]
+    },
+    {
       "id": 116,
       "significant": true,
       "outdated": false,

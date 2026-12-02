@@ -130,6 +130,13 @@ private LinearLayout startJarLaunchUI;
     // ★★★★★ 1.5.0：主界面人物用 **FCL 的 glTF 管线**（真正的骨骼动画 + 待机随机变体）。
     //   ★★★ 1.5.0：老管线（SkinGLSurfaceView / MinecraftSkinRenderer / GameCharacter）
     //   **已彻底删除**，全站（主界面 + 皮肤对话框 + 微软换肤对话框）统一走这一套。
+    /**
+     * ★ 1.6.7：右侧头像最近一次的皮肤位图。
+     * 面板里切「3D 皮肤层」时用它重画头像（少一层 / 多一层），
+     * 与 FCL 的行为一致。
+     */
+    private Bitmap lastAvatarSkin;
+
     private com.qcl.launcher.skin.gltf.SkinViewer skinViewer;
     private com.qcl.launcher.skin.gltf.SkinRenderer gltfRenderer;
 
@@ -878,24 +885,23 @@ private void applyCachedVersionName() {
                 accountType.setText(context.getString(R.string.item_account_type_offline));
                 // 离线账号没有 texture（空串会让 setAvatar 裁剪 NPE，头像停留在默认的艾利克斯）。
                 // 头像由 applyOfflineSkin 按当前皮肤生成：默认史蒂夫，导入 PNG 则用导入皮肤的脸。
-                Avatar.setAvatarFromSkin(Avatar.getBitmapFromRes(context, R.drawable.skin_steve),
-                        accountSkinFace, accountSkinHat);
+                setRightAvatar(Avatar.getBitmapFromRes(context, R.drawable.skin_steve));
                 break;
             case 2:
                 accountName.setText(activity.publicGameSetting.account.auth_player_name);
                 accountType.setText(context.getString(R.string.item_account_type_mojang));
-                Avatar.setAvatar(activity.publicGameSetting.account.texture, accountSkinFace, accountSkinHat);
+                setRightAvatarFromTexture(activity.publicGameSetting.account.texture);
                 break;
             case 3:
                 accountName.setText(activity.publicGameSetting.account.auth_player_name);
                 accountType.setText(context.getString(R.string.item_account_type_microsoft));
-                Avatar.setAvatar(activity.publicGameSetting.account.texture, accountSkinFace, accountSkinHat);
+                setRightAvatarFromTexture(activity.publicGameSetting.account.texture);
                 break;
             case 4:
             case 5:
                 accountName.setText(activity.publicGameSetting.account.auth_player_name);
                 accountType.setText(getServerFromUrl(activity.publicGameSetting.account.loginServer).getName());
-                Avatar.setAvatar(activity.publicGameSetting.account.texture, accountSkinFace, accountSkinHat);
+                setRightAvatarFromTexture(activity.publicGameSetting.account.texture);
                 break;
             default:
                 accountName.setText(context.getString(R.string.launcher_scroll_account_name));
@@ -984,6 +990,28 @@ private void applyCachedVersionName() {
                                     try {
                                         if (r != null) {
                                             r.setSolidLayerEnabled(on);
+                                        }
+                                    } catch (Throwable ignored) {
+                                    }
+                                    return kotlin.Unit.INSTANCE;
+                                }
+                            },
+                            // ★ 1.6.7：右侧账号头像的「帽子层」开关（与 3D 皮肤层独立）
+                            com.qcl.launcher.skin.utils.Avatar.showHat,
+                            new kotlin.jvm.functions.Function1<Boolean, kotlin.Unit>() {
+                                @Override
+                                public kotlin.Unit invoke(Boolean on) {
+                                    try {
+                                        com.qcl.launcher.skin.utils.Avatar.showHat =
+                                                (on != null && on.booleanValue());
+                                        // ★ 1.6.7：面板还开着的时候，主界面被 Dialog 盖住，
+                                        //   View 的 width 可能是 0 —— 直接 post 重画会合成出
+                                        //   0×0 的空图，看起来就是"没有立刻刷新"。
+                                        //   这里改成「先按缓存尺寸立即重画一次」，
+                                        //   面板关掉后 onStart 还会再刷一次兜底。
+                                        refreshRightAvatar();
+                                        if (accountSkinFace != null) {
+                                            accountSkinFace.invalidate();
                                         }
                                     } catch (Throwable ignored) {
                                     }
@@ -1210,6 +1238,64 @@ public void refreshAccountModel() {
         }
     }
 
+    /**
+     * ★★★★★ 1.6.7：**右侧账号头像的统一入口**（照 FCL `TexturesLoader.toAvatar`）。
+     *
+     * <h2>旧实现的两个问题</h2>
+     * <ol>
+     *   <li><b>只有一层皮肤</b>：脸和帽拆成两个 ImageView 各自贴 64dp 图，
+     *       帽层那张是「透明底 + 帽子像素」，缩放/对齐差一点就完全看不见
+     *       ⇒ 玩家看到的就是「右侧头像只有一张脸」。</li>
+     *   <li><b>与 3D 皮肤层不联动</b>：面板里关掉 3D 皮肤层，右侧头像纹丝不动。</li>
+     * </ol>
+     *
+     * <h2>现在的做法</h2>
+     * 用 {@link Avatar#composeAvatar} 把脸层（内缩）和帽层（铺满）**合成到一张图**，
+     * 只设到 face 那个 View 上，hat View 清空。
+     * 同时把这张皮肤缓存进 {@link #lastAvatarSkin}，
+     * 面板切 3D 皮肤层时用 {@link #refreshRightAvatar()} 重画一次。
+     */
+    private void setRightAvatar(Bitmap skin) {
+        if (skin == null) {
+            return;
+        }
+        this.lastAvatarSkin = skin;
+        Avatar.applyComposedAvatar(skin, accountSkinFace, accountSkinHat);
+    }
+
+    /** ★ 1.6.7：从 base64 皮肤串生成右侧头像（在线账号走这条）。 */
+    private void setRightAvatarFromTexture(String texture) {
+        if (texture == null || texture.isEmpty()) {
+            setRightAvatar(Avatar.getBitmapFromRes(context, R.drawable.skin_steve));
+            return;
+        }
+        Bitmap skin = Avatar.stringToBitmap(texture);
+        if (skin == null) {
+            setRightAvatar(Avatar.getBitmapFromRes(context, R.drawable.skin_steve));
+            return;
+        }
+        // 老格式先归一化，否则 (40,8) 那块不是帽子层，合成出来会是黑块
+        try {
+            com.qcl.launcher.skin.utils.NormalizedSkin ns =
+                    new com.qcl.launcher.skin.utils.NormalizedSkin(skin);
+            if (ns.isOldFormat()) {
+                skin = ns.getNormalizedTexture();
+            }
+        } catch (Throwable ignored) {
+        }
+        setRightAvatar(skin);
+    }
+
+    /** ★ 1.6.7：按缓存的皮肤重画右侧头像（3D 皮肤层开关变化时调用）。 */
+    public void refreshRightAvatar() {
+        android.util.Log.i("QCLAvatar", "refresh: skin=" + (this.lastAvatarSkin != null)
+                + " showHat=" + com.qcl.launcher.skin.utils.Avatar.showHat
+                + " faceView=" + (accountSkinFace != null));
+        if (this.lastAvatarSkin != null) {
+            Avatar.applyComposedAvatar(this.lastAvatarSkin, accountSkinFace, accountSkinHat);
+        }
+    }
+
     private void applyOfflineSkin(com.qcl.launcher.auth.Account account) {
         com.qcl.launcher.auth.offline.OfflineSkinSetting offline = account.offlineSkinSetting;
         int type = offline == null ? 0 : offline.type;
@@ -1217,7 +1303,7 @@ public void refreshAccountModel() {
         switch (type) {
             case 1: {  // Steve
                 Bitmap skin = Avatar.getBitmapFromRes(context, R.drawable.skin_steve);
-                Avatar.setAvatarFromSkin(skin, accountSkinFace, accountSkinHat);
+                setRightAvatar(skin);
                 showModel(skin, false);
                 return;
             }
@@ -1232,7 +1318,7 @@ public void refreshAccountModel() {
                 if (skin == null) {
                     skin = Avatar.getBitmapFromRes(context, R.drawable.skin_steve);
                 }
-                Avatar.setAvatarFromSkin(skin, accountSkinFace, accountSkinHat);
+                setRightAvatar(skin);
                 // ★★★ 1.4.1 修复：原写法 `skin.getHeight() != 32` 会把**任意 64x64 的 classic 皮肤**
                 //   也当成细手臂（slim）→ 模型与贴图不匹配 → 脖子/腰出现黑色错位条。
                 //   改成用 NormalizedSkin 正确判定（老格式一律 classic），并顺带把老格式皮肤
@@ -1263,7 +1349,7 @@ public void refreshAccountModel() {
                 return;
             case 2:   // Alex
                 Bitmap alex = Avatar.getBitmapFromRes(context, R.drawable.skin_alex);
-                Avatar.setAvatarFromSkin(alex, accountSkinFace, accountSkinHat);
+                setRightAvatar(alex);
                 showModel(alex, true);
                 return;
             case 0:   // default -> Steve（用户要求：离线默认是史蒂夫）

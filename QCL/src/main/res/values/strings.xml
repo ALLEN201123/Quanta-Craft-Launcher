@@ -1307,4 +1307,6 @@ Please add a Microsoft account first.</string>
     <string name="drawer_menu_panel_opacity">Panel opacity</string>
     <string name="drawer_menu_panel_corner">Panel corner</string>
     <string name="server_ui_tunnel">Tunnel</string>
+    <string name="server_ui_memory_mb">服务端内存：%1$d MB</string>
+    <string name="server_ui_memory_hint">建议按手机剩余内存选；太大可能被系统杀掉，太小服务端会内存不足</string>
 </resources>

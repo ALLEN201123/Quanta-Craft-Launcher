@@ -44,8 +44,20 @@ class SkinRenderer(context: Context) {
         private set
 
     init {
-        // 默认播放待机（账户弹窗等不调用 restoreSkinAnimation 的场景也有动画）
-        model.playAnimation(animationId)
+        // ★★★★★ 1.6.7：**必须走 playAnimation() 那条分派**，不能直接喂 model。
+        //
+        //   旧代码 `model.playAnimation(animationId)` 里 animationId 现在是
+        //   DEFAULT_ID = "proc:walking" —— 带前缀的 id，而 GltfModel.playAnimation()
+        //   只认裸 clip 名（idle / idle_sub_1 …）。它找不到这个 clip，
+        //   clip 状态机就停在异常状态：
+        //     · 账号皮肤弹窗里人物「一直重复做奇怪动作」
+        //     · 姿态停在 rest 的 ±10° 外撇上（一只脚在前、一只脚在后）
+        //     · 身体和腿不连接（Body 的 -0.64 基准下沉没生效）
+        //
+        //   playAnimation() 会按前缀正确分派：
+        //     proc: → 建 PlayerAnimation 实例 + 用 clip:idle 打底
+        //     clip: → 只喂裸 clip 名
+        playAnimation(animationId)
         // ★ 2026-10-09：初始默认皮肤是 **steve（classic / 非 slim）**，
         //   模型必须与之一致 —— 否则手臂会采样到透明贴图区，看起来"糙、只有一层"。
         //   ★ 这里**不能照抄 FCL 的 `model.setSlim(true)`**：FCL 的 `defaultSkin()` 读的是
