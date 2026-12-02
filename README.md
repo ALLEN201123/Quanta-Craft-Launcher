@@ -81,6 +81,51 @@ QCL 自己写的是**窗口 / Surface / EGL 上下文 / 输入桥 / 帧节奏**�
   自研渲染器落地后，QCL 将成为**唯一一个在远古版本上颜色完全正确的安卓启动器** ——
   这比"支持下载全部归档版"更硬，因为那是别人做不到，而不是没做。
 
+### 当前进展（1.6.7）
+
+- **开服终于真的能启动了 —— 这是本版最要紧的一修。** 1.6.6 把服务端改成
+  `exec` 独立子进程之后，大量反馈一点启动就崩：
+  ```
+  /system/bin/sh: .../bin/java: Permission denied      退出码 126
+  （修权限后）library "libc++_shared.so" not found
+  ```
+  **这跟 MC 版本没关系** —— 报错发生在 JVM 还没起来的阶段，
+  换 26.3 / 1.21.11 / b1.7.3 都一样。真因三层：
+  - JRE 的 `bin/java` 权限是 `600`（没有执行位）；
+  - 它是 **NDK 编译的启动器桩**（7048 B 的 ELF shared object），链接 `libc++_shared.so`；
+  - 那个 so **只在 APK 的 `lib/<abi>/` 里**，而 exec 出来的子进程是全新进程，
+    不继承应用的 native library 路径 —— 以前用进程内 JVM 时由系统自动带，所以没暴露。
+  修法：`ensureExecutable()` 去掉「已可执行就早退」改为全量补执行位；
+  `setNativeLibraryDir()` 把 `libc++_shared.so` 复制进 JRE 的 `lib/` 与 `lib/<arch>/`；
+  `LD_LIBRARY_PATH` 追加 APK 的 `nativeLibraryDir`。实测到 `Done (0.592s)!`。
+- **服务端内存可以自己调了。** 创建服务器对话框新增内存滑条：
+  **512 MB ~ 8192 MB，步进 128 MB，默认 1024 MB**。
+  `ServerConfig.maxMemoryMb` 以前声明了但**没有任何 UI 入口**，一直写死 1024。
+  给太大容易被系统当内存大户杀掉，给太小服务端内存不足 —— 滑条下方有说明。
+- **右侧账号头像有双层皮肤了。** 以前那个小头像**只有一张脸**、没有帽子层。
+  现在照 FCL `TexturesLoader.toAvatar` 合成：
+  - 脸层：皮肤 `(8,8)` 起 8×8 → 内缩 `pixelSize/18` 画到中心；
+  - 帽层：皮肤 `(40,8)` 起 8×8 → **铺满整张头像**，叠在外圈；
+  - `Paint.setFilterBitmap(false)` —— MC 皮肤是像素画，开插值只会糊。
+
+  **双层质感就来自「脸内缩 + 帽层铺满」**；两层都铺满的话帽子会把脸完全盖住，
+  看起来只剩一层（这个坑踩过）。
+- **动作面板新增独立开关「头像帽子层」。** 跟「3D 皮肤层」**互不影响** ——
+  FCL 里这两件事本来就无关（它的 `toAvatar` 是无条件画两层的）。
+  关闭后右侧头像只剩脸，打开恢复，**立即生效**。
+  刷新不生效的根因：合成时用 `faceView.getWidth()`，而面板 Dialog 打开时
+  主界面 View 还没完成 layout，宽度为 0 ⇒ 合成出 0×0 空图；
+  改为缓存首次测到的尺寸 + `invalidate()` 强制重绘。
+- **账号皮肤弹窗的腿修好了。** 1.6.6 加了 11 个动作之后，弹窗里的人物出现
+  「一只脚在前、一只脚在后」「腿和身体不连接」「一直重复做奇怪动作」。
+  根因是 `SkinRenderer.init` 把**带前缀的动画 id**（`proc:walking`）
+  直接喂给了只认裸 clip 名的 `GltfModel.playAnimation()`，
+  找不到该 clip ⇒ clip 状态机卡在异常状态。
+  现在改为走 `playAnimation()` 的前缀分派（`proc:` 建实例 + `clip:idle` 打底）。
+- **3D 皮肤层的第二层判定改回 FCL 1.3.4.9 的 `== 255`**
+  （旧注释引用的 `>= 26` 是 2026-10 的旧值，FCL 已经改过）。
+
+
 ### 当前进展（1.6.6）
 
 - **QCL 也能开服务器了 —— 这是本版最大的一块。** 左栏「服务器」页可建服、开服、
@@ -367,7 +412,7 @@ requestLayout()、最后做动画，首帧就是「6 行 + Show more」。
 **每个版本改了什么，都在 GitHub Releases 里，README 不逐版记录：**
 
 - 全部版本：https://github.com/ALLEN201123/Quanta-Craft-Launcher/releases
-- 当前版本：**1.6.6**（versionCode 368）
+- 当前版本：**1.6.7**（versionCode 369）
 
 > 建议先按下面这张表判断自己关心的问题是在哪一版修的，直接查对应 Release 的说明：
 >
