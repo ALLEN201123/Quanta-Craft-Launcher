@@ -20,7 +20,17 @@ public class Avatar {
      * <p>与主界面 3D 人物的「3D 皮肤层」开关联动 ——
      * 那边关掉后这里也少一层，与 FCL 行为一致。
      */
-    public static volatile boolean showHat = true;
+    /**
+     * ★ 1.6.9：**固定为 true** —— 「头像帽子层」开关已从动作面板移除。
+     *
+     * <p>原因：FCL 的 {@code toAvatar} 本来就是无条件画两层的，那个开关
+     * 是 1.6.7 多加的。玩家反馈「多一个没用的开关反而困惑」，
+     * 所以收回成固定双层，只保留配色/质感。
+     *
+     * <p>字段保留（而不是删掉）是为了让 {@code composeAvatar} 的判空逻辑不变，
+     * 也方便以后若真需要再加回来。
+     */
+    public static final boolean showHat = true;
     static final Handler handler = new Handler() { // from class: com.qcl.launcher.skin.utils.Avatar.1
         @Override // android.os.Handler
         public void handleMessage(Message message) {

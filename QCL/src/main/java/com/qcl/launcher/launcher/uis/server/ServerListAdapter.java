@@ -61,6 +61,19 @@ public class ServerListAdapter extends RecyclerView.Adapter<ServerListAdapter.Ho
         this.clickListener = listener;
     }
 
+    /** ★ 1.6.9：卡片长按回调（打开「卡片外观」设置）。 */
+    public interface OnItemLongClick {
+        void onLongClick(com.qcl.launcher.launcher.server.ServerConfig cfg);
+    }
+
+    /** ★ 1.6.9：卡片长按回调（打开「卡片外观」设置）。 */
+    private OnItemLongClick longClickListener;
+
+    /** 设置长按回调。 */
+    public void setOnItemLongClick(OnItemLongClick l) {
+        this.longClickListener = l;
+    }
+
     /** 设置崩溃日志回调。 */
     public void setOnViewCrashLog(OnViewCrashLog listener) {
         this.crashListener = listener;
@@ -85,10 +98,40 @@ public class ServerListAdapter extends RecyclerView.Adapter<ServerListAdapter.Ho
     @Override
     public Holder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
         final Context ctx = parent.getContext();
-        // 用一个竖排 LinearLayout 当卡片，四个 TextView 依次放进去
-        final LinearLayout card = new LinearLayout(ctx);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(ctx, 14), dp(ctx, 12), dp(ctx, 14), dp(ctx, 12));
+
+        // ★★★★★ 1.6.9：卡片结构改为 FrameLayout：
+        //   [0] bgImage   —— 铺满整张卡的自定义背景图（无图时 GONE）
+        //   [1] content   —— 原来的竖排 LinearLayout（标题/副标题/状态/穿透/崩溃按钮）
+        //
+        //   为什么必须这样：玩家可以给卡片设背景图，图片要**铺在文字下面**。
+        //   用 card.setBackground 塞图片得处理圆角 mask（mask 会盖住图、
+        //   部分 ROM 上 LayerDrawable.setLayerInset 不生效），坑很多；
+        //   FrameLayout 两层最直接，圆角统一由 outline provider 裁。
+        final android.widget.FrameLayout card = new android.widget.FrameLayout(ctx);
+        // 圆角裁剪：让 bgImage 也遵守 10dp 圆角（否则图片会方角溢出）
+        card.setClipToOutline(true);
+        try {
+            card.setOutlineProvider(new android.view.ViewOutlineProvider() {
+                @Override
+                public void getOutline(android.view.View v, android.graphics.Outline outline) {
+                    outline.setRoundRect(0, 0, v.getWidth(), v.getHeight(), dp(ctx, 10));
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+
+        final android.widget.ImageView bgImage = new android.widget.ImageView(ctx);
+        bgImage.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        bgImage.setVisibility(android.view.View.GONE);
+        card.addView(bgImage, new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        final LinearLayout content = new LinearLayout(ctx);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(ctx, 14), dp(ctx, 12), dp(ctx, 14), dp(ctx, 12));
+        card.addView(content, new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
         // 可点击 + 有触摸反馈（与 QCL 其它卡片一致）
         card.setClickable(true);
         card.setFocusable(true);
@@ -105,17 +148,17 @@ public class ServerListAdapter extends RecyclerView.Adapter<ServerListAdapter.Ho
         final TextView title = new TextView(ctx);
         title.setTextSize(15);
         title.setTypeface(title.getTypeface(), android.graphics.Typeface.BOLD);
-        card.addView(title, matchWrap());
+        content.addView(title, matchWrap());
 
         final TextView sub = new TextView(ctx);
         sub.setTextSize(12);
         sub.setPadding(0, dp(ctx, 2), 0, 0);
-        card.addView(sub, matchWrap());
+        content.addView(sub, matchWrap());
 
         final TextView status = new TextView(ctx);
         status.setTextSize(12);
         status.setPadding(0, dp(ctx, 4), 0, 0);
-        card.addView(status, matchWrap());
+        content.addView(status, matchWrap());
 
         // ★★★ 1.6.6：内网穿透地址**常驻显示在卡片上**。
         //
@@ -148,7 +191,7 @@ public class ServerListAdapter extends RecyclerView.Adapter<ServerListAdapter.Ho
                 }
             }
         });
-        card.addView(tunnelAddr, matchWrap());
+        content.addView(tunnelAddr, matchWrap());
 
         // ★★★ 1.6.6：崩溃时才显示的「查看崩溃日志」按钮。
         //
@@ -166,7 +209,7 @@ public class ServerListAdapter extends RecyclerView.Adapter<ServerListAdapter.Ho
         crashButton.setVisibility(View.GONE);
         crashButton.setClickable(true);
         crashButton.setFocusable(true);
-        card.addView(crashButton, matchWrap());
+        content.addView(crashButton, matchWrap());
 
         // 卡片之间留点空隙
         final RecyclerView.LayoutParams lp = new RecyclerView.LayoutParams(
@@ -174,12 +217,82 @@ public class ServerListAdapter extends RecyclerView.Adapter<ServerListAdapter.Ho
         lp.bottomMargin = dp(ctx, 8);
         card.setLayoutParams(lp);
 
-        return new Holder(card, title, sub, status, tunnelAddr, crashButton);
+        return new Holder(card, title, sub, status, tunnelAddr, crashButton, bgImage);
     }
 
-    @Override
+    /**
+     * ★ 1.6.9：把 {@code cfg} 的卡片外观应用到 {@code card}。
+     *
+     * <ul>
+     *   <li>底色：{@code cfg.cardAlpha}</li>
+     *   <li>背景图：{@code cfg.cardImagePath} + {@code cardImageAlpha}</li>
+     * </ul>
+     * 图片用 {@code View} 的 background 挂在**一个专门的背景 ImageView** 上，
+     * 该 ImageView 由 {@link Holder} 持有（见 onCreateViewHolder）。
+     */
+    private static void applyCardLook(Context ctx, android.widget.FrameLayout card,
+                                      android.widget.ImageView bgImage,
+                                      com.qcl.launcher.launcher.server.ServerConfig cfg) {
+        final int alpha = cfg == null ? 0 : cfg.cardAlpha;
+        card.setBackground(makeCardBackground(ctx, alpha));
+
+        if (bgImage == null) {
+            return;
+        }
+        final String path = cfg == null ? null : cfg.cardImagePath;
+        if (path == null || path.isEmpty() || !new java.io.File(path).isFile()) {
+            bgImage.setImageDrawable(null);
+            return;
+        }
+        try {
+            final android.graphics.Bitmap bmp =
+                    android.graphics.BitmapFactory.decodeFile(path);
+            if (bmp == null) {
+                bgImage.setImageDrawable(null);
+                return;
+            }
+            bgImage.setImageBitmap(bmp);
+            bgImage.setScaleType(cfg.cardImageScale == 1
+                    ? android.widget.ImageView.ScaleType.FIT_CENTER
+                    : android.widget.ImageView.ScaleType.CENTER_CROP);
+            final int ia = cfg.cardImageAlpha <= 0 ? 255 : cfg.cardImageAlpha;
+            bgImage.setAlpha(ia / 255f);
+            bgImage.setVisibility(android.view.View.VISIBLE);
+        } catch (Throwable ignored) {
+            bgImage.setImageDrawable(null);
+        }
+    }
+
     public void onBindViewHolder(@NonNull Holder holder, int position) {
         final ServerConfig cfg = this.items.get(position);
+
+        // ★ 1.6.9：按这个服务器自己的外观设置刷卡片（底色透明度 + 自定义背景图）
+        try {
+            final android.widget.FrameLayout card = (android.widget.FrameLayout) holder.itemView;
+            applyCardLook(card.getContext(), card, holder.bgImage, cfg);
+        } catch (Throwable ignored) {
+        }
+
+        // ★ 1.6.9：长按卡片 → 打开「卡片外观」设置。
+        //   必须挂在 onBindViewHolder（这里有确定的 position），
+        //   不能在 onCreateViewHolder 里用 getBindingAdapterPosition()
+        //   —— 那时 ViewHolder 还没绑定到任何位置。
+        try {
+            holder.itemView.setLongClickable(true);
+            final ServerConfig bound = cfg;
+            holder.itemView.setOnLongClickListener(new View.OnLongClickListener() {
+                @Override
+                public boolean onLongClick(View v) {
+                    if (longClickListener != null) {
+                        longClickListener.onLongClick(bound);
+                        return true;
+                    }
+                    return false;
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+
         holder.title.setText(cfg.displayName == null || cfg.displayName.isEmpty()
                 ? cfg.coreId : cfg.displayName);
 
@@ -302,15 +415,19 @@ public class ServerListAdapter extends RecyclerView.Adapter<ServerListAdapter.Ho
     final TextView tunnelAddr;
         /** ★ 1.6.6：崩溃时才显示。 */
         final TextView crashButton;
+        /** ★ 1.6.9：卡片自定义背景图（无图时为 null）。 */
+        final android.widget.ImageView bgImage;
 
         Holder(View itemView, TextView title, TextView sub, TextView status,
-           TextView tunnelAddr, TextView crashButton) {
+           TextView tunnelAddr, TextView crashButton,
+           android.widget.ImageView bgImage) {
             super(itemView);
             this.title = title;
             this.sub = sub;
             this.status = status;
         this.tunnelAddr = tunnelAddr;
             this.crashButton = crashButton;
+            this.bgImage = bgImage;
         }
     }
 
@@ -398,6 +515,48 @@ public class ServerListAdapter extends RecyclerView.Adapter<ServerListAdapter.Ho
      * 不参与日常「运行中」判断。
      */
     private static final long STALE_MARK_MS = 10L * 60L * 1000L;
+
+    /**
+     * ★ 1.6.9：按 {@code cfg.cardAlpha} 生成底色 drawable。
+     *
+     * <p>为什么只做底色、图片另外用 View 叠：
+     * 用 {@code LayerDrawable} 把图片塞进 background 时，
+     * 圆角裁剪要额外套一层 mask，坑很多（mask 会盖住图、LayerDrawable 的
+     * setLayerInset 在部分 ROM 上不生效）。改用
+     * 「FrameLayout 里放一个背景 ImageView + clipToOutline」最稳，
+     * 圆角由 outline provider 统一裁。
+     *
+     * @param alpha 0 = 保持默认（等价于原 makeCardBackground），
+     *              1..255 = 用主题底色套这个不透明度
+     */
+    private static android.graphics.drawable.Drawable makeCardBackground(Context ctx, int alpha) {
+        if (alpha <= 0) {
+            return makeCardBackground(ctx);
+        }
+        final boolean dark = isDarkTheme(ctx);
+        int base = resolveColor(ctx, dark, R.color.qcl_nav_panel_bg,
+                dark ? 0xB3171C22 : 0xB3EDEDED);
+        base = (base & 0x00FFFFFF) | ((alpha & 0xFF) << 24);
+
+        final android.graphics.drawable.GradientDrawable dNormal =
+                new android.graphics.drawable.GradientDrawable();
+        dNormal.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
+        dNormal.setCornerRadius(dp(ctx, 10));
+        dNormal.setColor(base);
+
+        final android.graphics.drawable.StateListDrawable sl =
+                new android.graphics.drawable.StateListDrawable();
+        // 按下时稍微加深，保留点击反馈
+        final android.graphics.drawable.GradientDrawable dPressed =
+                new android.graphics.drawable.GradientDrawable();
+        dPressed.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
+        dPressed.setCornerRadius(dp(ctx, 10));
+        dPressed.setColor((base & 0x00FFFFFF)
+                | ((Math.min(255, alpha + 40) & 0xFF) << 24));
+        sl.addState(new int[]{android.R.attr.state_pressed}, dPressed);
+        sl.addState(new int[]{}, dNormal);
+        return sl;
+    }
 
     private static android.graphics.drawable.Drawable makeCardBackground(Context ctx) {
         final boolean dark = isDarkTheme(ctx);

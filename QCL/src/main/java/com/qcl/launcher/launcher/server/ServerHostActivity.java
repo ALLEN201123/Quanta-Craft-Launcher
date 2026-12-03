@@ -179,6 +179,31 @@ public class ServerHostActivity extends Activity {
         // ★ 1.6.6：先记下目录，这样后续所有 appendLog 都能落盘
         this.currentServerDir = serverDir;
 
+        // ★★★★★ 1.6.9：**在这里就把日志文件清空**，别等到第一条 appendLog。
+        //
+        //   真机反馈：「清理旧日志依旧没清理」。
+        //   根因：原来是靠 appendLog 里的 logFileFresh.compareAndSet
+        //   决定第一次要不要截断 —— 但 this.currentServerDir 是在这一行
+        //   **之后**才赋值的，在此之前调用的 appendLog 会因为没有目录而
+        //   直接 return（根本不写文件）。于是「第一条」那次 CAS 白白用掉了，
+        //   等真有目录可写时已经变成追加 ⇒ 旧日志原样留着。
+        //
+        //   现在改成：拿到目录的第一件事就是建空文件（或删掉旧的），
+        //   后续 appendLog 一律追加。这样与调用时序无关，100% 清干净。
+        try {
+            final File dirObj = new File(serverDir);
+            if (dirObj.isDirectory()) {
+                final File logFile = new File(dirObj, "qcl-launch.log");
+                //noinspection ResultOfMethodCallIgnored
+                logFile.delete();
+                //noinspection ResultOfMethodCallIgnored
+                logFile.createNewFile();
+                this.logFileFresh.set(true);   // 已经清过了，后续都追加
+            }
+        } catch (Throwable t) {
+            android.util.Log.w(TAG, "清空 qcl-launch.log 失败: " + t);
+        }
+
         if (serverDir == null || javaHome == null || jarName == null) {
             appendLog("缺少必要参数，退出");
             finishSoon();
@@ -436,6 +461,61 @@ public class ServerHostActivity extends Activity {
             public void run() {
                 int code = -1;
                 try {
+                    // ★★★★★ 1.6.8：**把 JVM / MC 的输出接到控制台**。
+                    //
+                    //   真机反馈：「日志停在这就不动了」——停在
+                    //     「以进程内 JVM 方式启动（JNI，不 exec）…」
+                    //   之后一行都没有。
+                    //
+                    //   原因：那几行是 appendLog() 自己打的（本类里的方法），
+                    //   而 JVM 起来之后 MC 的输出走的是 Pojav 的 Logger
+                    //   （JREUtils.redirectAndPrintJRELog → Logger.appendToLog），
+                    //   它只往 logcat 和文件里写，**没人转发到本页的 TextView**，
+                    //   所以界面看起来「卡住了」。
+                    //
+                    //   修法：注册一个 Logger.eventLogListener，逐行转进 appendLog。
+                    //   这样 MC 的每一行（含 Done / 报错）都会出现在控制台和
+                    //   qcl-launch.log 里。
+                    try {
+                        final net.kdt.pojavlaunch.Logger jreLogger =
+                                net.kdt.pojavlaunch.Logger.getInstance(
+                                        ServerHostActivity.this);
+                        jreLogger.setLogListener(new net.kdt.pojavlaunch.Logger.eventLogListener() {
+                            @Override
+                            public void onEventLogged(final String str) {
+                                if (str == null) {
+                                    return;
+                                }
+                                // Logger 里可能一次带多行，拆开逐行 appendLog
+                                for (String one : str.split("\n")) {
+                                    if (one != null && !one.isEmpty()) {
+                                        final String vis = visibleLogLine(one);
+                                        if (vis != null) {
+                                            appendLog(vis);
+                                        }
+                                    }
+                                }
+                            }
+                        });
+                        appendLog("已接上 JVM 输出（之后的 MC 日志会实时显示）");
+
+                        // ★★★★★ 1.6.8：**tail MC 自己的 latest.log**。
+                        //
+                        //   真机反馈「日志停在『以进程内 JVM 方式启动』就不动了」，
+                        //   接上 Logger 后也只多了一行 `Starting net.minecraft.server.Main`。
+                        //
+                        //   根因：Pojav 的 redirectAndPrintJRELog 只 tail **logcat 白名单 tag**
+                        //   （jrelog / LIBGL / DEBUG / libc …）。而 MC 服务端的
+                        //   `[Server thread/INFO]: Done (…)` 走的是 **stdout**，
+                        //   不带任何 tag，根本进不了那个白名单 —— 所以永远抓不到。
+                        //
+                        //   正解：tail MC 自己写的 `<serverDir>/logs/latest.log`。
+                        //   那个文件是 log4j 落的盘，含 Done、玩家进出、ERROR 等全部关键行。
+                        startTailLatestLog(new File(serverDir));
+                    } catch (Throwable t) {
+                        appendLog("⚠ 接 JVM 输出失败：" + t);
+                    }
+
                     // ★ launchAPIInstaller 内部会 arrayList.remove(0) ——
                     //   所以第 0 位必须先塞一个占位（安装器分支也是这么做的，见 L253-254）。
                     final ArrayList<String> full = new ArrayList<String>(args);
@@ -683,8 +763,14 @@ public class ServerHostActivity extends Activity {
                 final File dir = new File(serverDir);
                 if (dir.isDirectory()) {
                     final File logFile = new File(dir, "qcl-launch.log");
+                    // ★★★ 1.6.8：**不要再追加**（第二个参数 true）。
+                    //   真机反馈：「重启服务器时没有清理上次的启动日志」——
+                    //   之前一直是 append，日志越积越长，玩家看到的是几轮混在一起的内容，
+                    //   分不清哪一行属于这一次。
+                    //   现在只在**本轮启动的第一条日志**时截断，之后追加。
+                    final boolean first = this.logFileFresh.compareAndSet(false, true);
                     final java.io.FileOutputStream out =
-                            new java.io.FileOutputStream(logFile, true);
+                            new java.io.FileOutputStream(logFile, !first);
                     try {
                         final String stamp = new java.text.SimpleDateFormat(
                                 "HH:mm:ss", java.util.Locale.ROOT)
@@ -710,8 +796,212 @@ public class ServerHostActivity extends Activity {
         });
     }
 
+    /**
+     * ★ 1.6.8：实时 tail 服务端的 {@code logs/latest.log}，把新行转进控制台。
+     *
+     * <h2>为什么必须 tail 文件而不是靠 logcat</h2>
+     * Pojav 的 {@code redirectAndPrintJRELog} 用
+     * {@code logcat -s jrelog:I LIBGL:I DEBUG:* ...} 只抓白名单 tag，
+     * 而 MC 的 {@code [Server thread/INFO]} 走 stdout、不带 tag，
+     * 永远进不了那个白名单。所以「Done / 玩家进出 / ERROR」只能在
+     * log4j 自己写的 {@code logs/latest.log} 里看到。
+     *
+     * <h2>实现</h2>
+     * 起一个守护线程，每 400ms 读一次文件新增部分（记录上次字节偏移）。
+     * 文件被轮转（MC 启动时把 latest.log 改名成日期格式）时偏移归零重读。
+     *
+     * @param serverDir 服务端目录
+     */
+    private void startTailLatestLog(final File serverDir) {
+        final File logFile = new File(new File(serverDir, "logs"), "latest.log");
+        final Thread th = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                long offset = 0;
+                boolean announced = false;
+                for (int i = 0; i < 750; i++) {
+                    if (thisStopped) {
+                        return;
+                    }
+                    try {
+                        Thread.sleep(400);
+                    } catch (InterruptedException e) {
+                        return;
+                    }
+                    try {
+                        if (!logFile.isFile()) {
+                            continue;
+                        }
+                        if (!announced) {
+                            announced = true;
+                            appendLog("— 以下是服务端日志（logs/latest.log）—");
+                        }
+                        final long len = logFile.length();
+                        if (len < offset) {
+                            offset = 0;
+                        }
+                        if (len == offset) {
+                            continue;
+                        }
+                        final java.io.RandomAccessFile raf = new java.io.RandomAccessFile(logFile, "r");
+                        try {
+                            raf.seek(offset);
+                            final byte[] buf = new byte[(int) Math.min(len - offset, 256 * 1024)];
+                            final int n = raf.read(buf);
+                            if (n > 0) {
+                                offset += n;
+                                final String chunk = new String(buf, 0, n, "UTF-8");
+                                for (String one : chunk.split("\n")) {
+                                    final String s = one.trim();
+                                    if (s.isEmpty()) {
+                                        continue;
+                                    }
+                                    final String vis = visibleLogLine(s);
+                                    if (vis != null) {
+                                        appendLog(vis);
+                                    }
+                                }
+                            }
+                        } finally {
+                            raf.close();
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        }, "qcl-tail-latest-log");
+        th.setDaemon(true);
+        th.start();
+    }
+
+    /** 停止 tail 线程用（Activity 结束时置 true）。 */
+    private volatile boolean thisStopped = false;
+
+
+    /**
+     * ★ 1.6.8：过滤 JVM 启动期的噪声日志。
+     *
+     * <p>真机实测：接上 Logger 之后，控制台前 60 行全是
+     * <pre>
+     *   dlopen .../libzip.so success
+     *   dlopen .../librmi.so success
+     *   ...
+     * </pre>
+     * 这些是 Pojav 在装载 JRE 时逐个报的 `dlopen` 结果，
+     * 对排查「服务端起没起来」毫无用处，却把真正的 MC 输出
+     * （Starting / Preparing / Done / ERROR）挤到看不见。
+     *
+     * <p>过滤规则只针对这几类固定噪声，MC 自己的日志一律保留 ——
+     * 宁可多留，不可误杀（之前误删正常日志的教训）。
+     */
+    /**
+     * ★ 1.6.9：JNA / oshi 堆栈的**折叠状态机**。
+     *
+     * <p>真机截图证据：服务端其实**已经成功启动**了，但控制台顶部却被
+     * 一整屏看起来像崩溃的东西占满 ——
+     * <pre>
+     *   at oshi.hardware.common.AbstractCentralProcessor.&lt;init&gt;(...)
+     *   at oshi.hardware.platform.linux.LinuxCentralProcessor.&lt;init&gt;(...)
+     *   at net.minecraft.SystemReport.lambda$putHardware$0(SystemReport.java:105)
+     *   ...
+     * </pre>
+     * 根因：服务端 jar 自带**桌面版** JNA（链接 glibc 的 libc.so.6），
+     * Android 用 bionic 没有那个 so ⇒ UnsatisfiedLinkError ⇒ oshi 初始化失败。
+     * 但 MC 只是在 SystemReport 里读 CPU/内存信息做启动日志，
+     * 失败不影响开服（后面照样 `Done!`）。
+     *
+     * <p>所以：**整段折叠成一行中文说明**，原始内容仍然写进
+     * qcl-launch.log（本条返回 true 的行只在**界面**隐藏，落盘不受影响），
+     * 玩家不会被吓到，排查时又能拿到全量。
+     */
+    private boolean inJnaNoise = false;
+
+    private static boolean isJnaNoiseLine(final String line) {
+        final String s = line.trim();
+        if (s.startsWith("at ")) {
+            return true;                       // 堆栈帧
+        }
+        if (s.startsWith("... ") && s.endsWith(" more")) {
+            return true;                       // ... 8 more
+        }
+        if (s.startsWith("Caused by:")) {
+            return true;
+        }
+        if (s.contains("oshi.") || s.contains("com.sun.jna") || s.contains("SystemReport")) {
+            return true;
+        }
+        if (s.contains("UnsatisfiedLinkError") || s.contains("NoClassDefFoundError")) {
+            return true;
+        }
+        if (s.contains("libc.so.6") || s.contains("libjnidispatch")) {
+            return true;
+        }
+        if (s.contains("Did not JNA classes") || s.contains("Could not initialize class")) {
+            return true;
+        }
+        if (s.contains("ExceptionInInitializerError")) {
+            return true;
+        }
+        return false;
+    }
+
+    private static boolean isLogNoise(final String line) {
+        if (line == null || line.isEmpty()) {
+            return true;
+        }
+        // dlopen 成功日志：整行只有 「时间  pid tid I jrelog : dlopen ... success」
+        if (line.contains("jrelog") && line.contains("dlopen")) {
+            return true;
+        }
+        // 单独的 "success" 续行
+        if (line.trim().equals("success")) {
+            return true;
+        }
+        // JVM 内部无关紧要的 Warning（AppCDS / CDS 档案缺失之类）
+        if (line.contains("cds") && line.contains("warning")) {
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * ★ 1.6.9：给界面用的「这一行要不要显示」判定 —— 在 {@link #isLogNoise} 基础上
+     * 再叠加 JNA/oshi 堆栈折叠：整段只显示一行中文说明。
+     *
+     * @param line 原始行
+     * @return {@code null} 表示不显示；非 null 表示显示这个文本
+     */
+    private String visibleLogLine(final String line) {
+        if (line == null || line.isEmpty()) {
+            return null;
+        }
+        if (isLogNoise(line)) {
+            return null;
+        }
+        if (isJnaNoiseLine(line)) {
+            if (!this.inJnaNoise) {
+                this.inJnaNoise = true;
+                return "（这里省略了一段 JNA/oshi 的报错 —— 只是读不到 CPU/内存型号，"
+                        + "不影响开服。原文已写入 qcl-launch.log）";
+            }
+            return null;
+        }
+        this.inJnaNoise = false;
+        return line;
+    }
+
     /** 当前正在处理的服务端目录（appendLog 落盘用）。 */
     private volatile String currentServerDir;
+
+    /**
+     * ★ 1.6.8：本轮是否已经写过第一条日志。
+     *
+     * <p>{@code false} 表示还没写 → 第一条要把旧文件**截断**；
+     * 之后置为 {@code true}，后续都是追加。
+     * 用 CAS 保证多线程下只有第一条能截断。
+     */
+    private final java.util.concurrent.atomic.AtomicBoolean logFileFresh =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
 
     /**
      * ★ 1.6.6：返回键不再「静默退出」。

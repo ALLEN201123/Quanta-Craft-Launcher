@@ -138,6 +138,20 @@
             android:text="@string/server_ui_console" />
 
         <!-- ★ 1.6.6：删除服务器（用户反馈「建过的服务器没法删」） -->
+        <!-- ★ 1.6.9：卡片外观设置入口。
+             放在「控制台」右边，和玩家预期一致 —— 之前只在卡片长按里能进，
+             玩家根本找不到（用户反馈「你这设置按钮加在哪的呢？我咋没看见」）。 -->
+        <Button
+            android:id="@+id/server_btn_look"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/qcl_button_gray"
+            android:textColor="@color/colorPureWhite"
+            android:textAllCaps="false"
+            android:text="@string/server_ui_look" />
+
         <Button
             android:id="@+id/server_btn_delete"
             android:layout_width="0dp"

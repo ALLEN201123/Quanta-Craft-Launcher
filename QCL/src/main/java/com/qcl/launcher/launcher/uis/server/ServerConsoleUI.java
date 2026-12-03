@@ -98,14 +98,81 @@ public class ServerConsoleUI extends BaseUI implements View.OnClickListener {
             //   现在只做一件事：**遇到 JNA/oshi 相关行时，在它前面插一行中文说明**，
             //   原始内容 100% 保留。玩家一眼就知道「这不是致命错误」，
             //   但想看细节随时能看到。
+            // ★★★★★ 1.6.9：**只折叠 JNA/oshi 的堆栈行，其余全部保留**。
+            //
+            //   1.6.6 那版是「插一行说明 + 原文全留」，玩家看到的还是一长串
+            //   红字堆栈（截图实证：「控制台依旧会显示一长串内部错误日志」）。
+            //   1.6.5 那版又矫枉过正 —— 整段吃掉，连 Done 都没了。
+            //
+            //   现在按**行**判断，规则收得很窄，只吃这几类：
+            //     · `at ...` 开头的堆栈帧
+            //     · `... N more`
+            //     · `Caused by: ...`
+            //     · 明确提到 oshi / com.sun.jna / libc.so.6 / libjnidispatch 的行
+            //     · UnsatisfiedLinkError / NoClassDefFoundError / ExceptionInInitializerError
+            //     · `Did not JNA classes`
+            //   遇到第一行这类内容时插一行中文说明，之后连续的这类行全部不显示。
+            //   只要出现**任何**正常行（INFO / WARN / Done / Exception 之外的），
+            //   就把折叠状态复位，继续正常显示。
+            //
+            //   也就是说：服务端真正的输出（Starting / Preparing / Done / 玩家进出 /
+            //   真正的 ERROR）**一行都不会丢**，只有纯堆栈被收进那一行说明里。
+            // ★★★★★ 1.6.9：**两级折叠，绝不误伤真实堆栈**。
+            //
+            //   第一版实现有个漏洞（自测发现）：
+            //     [Server thread/ERROR]: Failed to load world: java.io.IOException
+            //     \tat net.minecraft.world.level.storage.LevelStorageSource.load(...)
+            //   ERROR 行保留了，但**它的堆栈被当成 JNA 堆栈吃掉了** ——
+            //   玩家看到「出错了」却看不到错在哪，比不折叠更糟。
+            //
+            //   现在用一个状态机区分两种堆栈：
+            //     · JNA 块（由 looksLikeJnaNoise 触发）⇒ 整块折叠成一行；
+            //     · 真实堆栈（由 ERROR/Exception 行之后的 at 组成）⇒ **原样显示**。
+            //
+            //   判定方式：只有「上一行是 JNA 噪声」或「已经在 JNA 块里」时才折叠 `at`；
+            //   一旦遇到真实的 ERROR/Exception/WARN 行，立刻退出 JNA 块，
+            //   之后的 at 一律正常显示。
             final StringBuilder sb = new StringBuilder();
-            boolean annotated = false;
-            for (String line : lines) {
-                if (!annotated && looksLikeJnaNoise(line)) {
-                    annotated = true;
-                    sb.append("（下面这些 JNA/oshi 报错是读不到 CPU/内存信息造成的，")
-                            .append("不影响开服，可忽略）\n");
+            boolean inJnaBlock = false;
+            for (int i = 0; i < lines.size(); i++) {
+                final String line = lines.get(i);
+
+                // ① 明确提到 JNA / oshi 的行 —— 无条件折叠，并进入 JNA 块
+                if (looksLikeJnaNoise(line)) {
+                    if (!inJnaBlock) {
+                        inJnaBlock = true;
+                        sb.append("（这里省略了一段 JNA/oshi 的报错 —— 只是读不到 CPU/内存型号，")
+                                .append("不影响开服；原文已写入 qcl-launch.log）\n");
+                    }
+                    continue;
                 }
+
+                // ② 已经是真实错误行（带 ERROR / Exception / WARN / SEVERE）——
+                //    立刻退出 JNA 块，这一行正常显示。
+                //
+                //    ★ 但有一个例外：`Caused by: ... libc.so.6 / libjnidispatch /
+                //    UnsatisfiedLinkError` 这类**本身就是 JNA 引起的**，仍然属于 JNA 块，
+                //    不能把它当真实错误吐出来（否则折叠提示会重复出现、且又露出一段红字）。
+                if (looksLikeRealError(line)) {
+                    if (inJnaBlock && isJnaCausedLine(line)) {
+                        continue;   // 仍在 JNA 块里，继续吞
+                    }
+                    inJnaBlock = false;
+                    sb.append(line).append('\n');
+                    continue;
+                }
+
+                // ③ 堆栈帧：只有「在 JNA 块内」才折叠；否则是真实堆栈，原样显示
+                if (isStackFrame(line)) {
+                    if (inJnaBlock) {
+                        continue;   // JNA 块内的 at / Caused by / ... more
+                    }
+                    sb.append(line).append('\n');   // 真实堆栈，保留
+                    continue;
+                }
+
+                // ④ 普通行 —— 退出 JNA 块
+                inJnaBlock = false;
                 sb.append(line).append('\n');
             }
             final String chunk = sb.toString();
@@ -305,6 +372,23 @@ public class ServerConsoleUI extends BaseUI implements View.OnClickListener {
         if (this.logView != null) {
             // 长日志要能滚；不设这个的话 TextView 会截断且滚不动
             this.logView.setMovementMethod(new ScrollingMovementMethod());
+            // ★ 1.6.9：**让滚动条看得见**，玩家知道自己在哪、还能往上多少
+            this.logView.setVerticalScrollBarEnabled(true);
+            this.logView.setScrollBarStyle(android.view.View.SCROLLBARS_INSIDE_INSET);
+            // 手指按住时不被父容器抢（否则列表/父 View 会先吃掉手势）
+            this.logView.setClickable(true);
+            this.logView.setFocusable(true);
+            this.logView.setLongClickable(false);
+
+            // ★★★★★ 1.6.9：**自己实现触摸滚动 + fling**。
+            //
+            //   用户反馈「往上滑太难滑，上面滑得太慢了」——
+            //   TextView 自带的 ScrollingMovementMethod 有两个毛病：
+            //     ① 位移严格跟随手指，但没有「惯性甩动」，几十行的日志要划十几次；
+            //     ② 每个 MotionEvent 只按 delta 滚，手指快速划过时会丢距离。
+            //   这里直接接管 touch：按 delta 滚 + 抬手时给一段衰减的 fling。
+            installFastScroll();
+            installScrollTracking();
         }
         if (this.sendButton != null) {
             this.sendButton.setOnClickListener(this);
@@ -455,7 +539,104 @@ public class ServerConsoleUI extends BaseUI implements View.OnClickListener {
         }
     }
 
-    /** 往日志区追加文本并滚到底。**只能在主线程调用**。 */
+    /**
+     * ★ 1.6.9：这一行虽然带 {@code Exception/Error}，但其实是 JNA 引起的
+     * （{@code UnsatisfiedLinkError: library "libc.so.6"} 之类）。
+     *
+     * <p>这类行夹在 JNA 块中间时应当一并折叠，否则折叠提示会重复出现、
+     * 还会露出一段玩家看不懂的红字。
+     */
+    private static boolean isJnaCausedLine(final String line) {
+        if (line == null) {
+            return false;
+        }
+        final String s = line.trim();
+        return s.contains("libc.so.6")
+                || s.contains("libjnidispatch")
+                || s.contains("UnsatisfiedLinkError")
+                || s.contains("NoClassDefFoundError")
+                || s.contains("ExceptionInInitializerError")
+                || s.contains("com.sun.jna")
+                || s.contains("oshi.");
+    }
+
+
+    /**
+     * ★ 1.6.9：判断这一行是不是**真实的服务端错误/警告**（不能折叠的那种）。
+     *
+     * <p>MC 的日志格式固定是 {@code [时间] [线程/级别]: 正文}，级别在方括号里。
+     * 只要出现 {@code /ERROR]}、{@code /WARN]}、{@code /FATAL]}，
+     * 或者正文里有 {@code Exception} / {@code Error}，
+     * 就认为是真实错误 —— 这类行后面的堆栈是排查必需的，**一律原样显示**。
+     */
+    private static boolean looksLikeRealError(final String line) {
+        if (line == null) {
+            return false;
+        }
+        final String s = line.trim();
+        if (s.isEmpty()) {
+            return false;
+        }
+        if (s.contains("/ERROR]") || s.contains("/WARN]")
+                || s.contains("/FATAL]") || s.contains("/SEVERE]")) {
+            return true;
+        }
+        if (s.contains("Exception") || s.contains("Error:")
+                || s.startsWith("Caused by:")) {
+            return true;
+        }
+        return false;
+    }
+
+
+    /**
+     * ★ 1.6.9：判断这一行是不是「纯堆栈帧」。
+     *
+     * <p>只认这几类，收得很窄 —— 宁可多留一行，也不能再犯 1.6.5
+     * 「把 Done 也吃掉」的错。
+     */
+    private static boolean isStackFrame(final String line) {
+        if (line == null) {
+            return false;
+        }
+        final String s = line.trim();
+        if (s.isEmpty()) {
+            return false;
+        }
+        if (s.startsWith("at ")) {
+            return true;
+        }
+        if (s.startsWith("... ") && s.endsWith(" more")) {
+            return true;
+        }
+        if (s.startsWith("Caused by:")) {
+            return true;
+        }
+        if (s.equals("at")) {
+            return true;
+        }
+        return false;
+    }
+
+
+    /**
+     * 往日志区追加文本。**只能在主线程调用**。
+     *
+     * <h2>★ 1.6.9：自动跟随改为「智能跟随」</h2>
+     * 旧实现每次追加都无条件 {@code scrollTo(bottom)} ——
+     * 玩家往上翻看历史时，只要服务端吐一行新日志，视图就被硬拽回底部，
+     * 根本看不下去（用户原话：「如果下面突然有输出，就会立刻把它回到下面去」）。
+     *
+     * <p>现在按聊天软件的通用做法：
+     * <ul>
+     *   <li>{@code following == true}（视图已在底部附近）⇒ 追加后继续贴底；</li>
+     *   <li>{@code following == false}（玩家主动往上翻了）⇒ <b>保持当前位置不动</b>，
+     *       并在右下角提示「有新日志 ↓」，玩家滑回底部后自动恢复跟随。</li>
+     * </ul>
+     *
+     * <p>{@code following} 由 {@link #installScrollTracking()} 里挂的
+     * 滚动监听维护 —— 判定阈值 {@link #FOLLOW_THRESHOLD_PX}。
+     */
     private void appendLog(String chunk) {
         if (this.logView == null || chunk == null || chunk.isEmpty()) {
             return;
@@ -468,9 +649,29 @@ public class ServerConsoleUI extends BaseUI implements View.OnClickListener {
         if (!this.placeholderCleared) {
             this.placeholderCleared = true;
             this.logView.setText("");
+            this.following = true;
         }
+
+        // 记住追加前的滚动位置 —— 不跟随时要还原回去
+        final int keepY = this.logView.getScrollY();
+
         this.logView.append(chunk);
-        // 自动滚到底部：不滚的话玩家看不出新日志，因为视图停在顶部。
+
+        if (!this.following) {
+            // 玩家正在看历史：位置保持不动，只挂个「有新日志」提示
+            this.logView.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (logView != null) {
+                        logView.scrollTo(0, keepY);
+                    }
+                }
+            });
+            showNewLogHint(true);
+            return;
+        }
+
+        // 跟随模式：贴底
         final android.text.Layout layout = this.logView.getLayout();
         if (layout == null) {
             return;
@@ -480,6 +681,180 @@ public class ServerConsoleUI extends BaseUI implements View.OnClickListener {
         if (scrollAmount > 0) {
             this.logView.scrollTo(0, scrollAmount);
         }
+        showNewLogHint(false);
+    }
+
+    /**
+     * ★ 1.6.9：是否「跟随底部」。
+     *
+     * <p>玩家手动往上翻 → 置 false（不再抢滚动条）；
+     * 滑回底部附近 → 置回 true。
+     */
+    private boolean following = true;
+
+    /** 判定「算到底部了」的容差（像素）。太小会误判，太大就永远贴底。 */
+    private static final int FOLLOW_THRESHOLD_PX = 120;
+
+    /** ★ 1.6.9：「有新日志 ↓」提示条（玩家往上翻时才出现）。 */
+    private android.widget.TextView newLogHint;
+
+    /**
+     * ★ 1.6.9：给日志区装滚动跟踪。
+     *
+     * <p>{@code TextView + ScrollingMovementMethod} 没有滚动回调，
+     * 所以用 {@code OnTouchListener} + 定时校准：
+     * <ul>
+     *   <li>手指抬起时（ACTION_UP/CANCEL）量一次「离底部还有多远」；</li>
+     *   <li>同时在 appendLog 前后各量一次，保证状态及时。</li>
+     * </ul>
+     * 这套做法比反射 {@code getScroller} 稳，也不依赖 ROM。
+     */
+    private void installScrollTracking() {
+        if (this.logView == null) {
+            return;
+        }
+        // ★ 1.6.9：touch 监听已并入 installFastScroll()，此处不再重复挂
+
+    }
+
+    /**
+     * ★ 1.6.9：**快速滚动 + 惯性 fling**。
+     *
+     * <p>为什么不用 {@code ScrollingMovementMethod}：
+     * 它只做「手指移动多少就滚多少」，没有惯性。日志动辄几百行，
+     * 玩家要往上翻十几次才到头（用户原话：「往上滑太难滑，滑得太慢」）。
+     *
+     * <p>这里自己接管 touch：
+     * <ul>
+     *   <li>按下：停掉上一次 fling；</li>
+     *   <li>移动：按 delta 直接 scrollBy（1:1 跟手 × {@link #SCROLL_GAIN}）；</li>
+     *   <li>抬起：按最后的竖直速度做衰减 fling。</li>
+     * </ul>
+     */
+    private void installFastScroll() {
+        if (this.logView == null) {
+            return;
+        }
+        final android.view.GestureDetector detector =
+                new android.view.GestureDetector(this.activity,
+                        new android.view.GestureDetector.SimpleOnGestureListener() {
+                            @Override
+                            public boolean onDown(android.view.MotionEvent e) {
+                                return true;
+                            }
+
+                            @Override
+                            public boolean onFling(android.view.MotionEvent e1,
+                                                   android.view.MotionEvent e2,
+                                                   float vx, float vy) {
+                                startFling((int) (-vy / 12f));
+                                return true;
+                            }
+
+                            @Override
+                            public boolean onScroll(android.view.MotionEvent e1,
+                                                    android.view.MotionEvent e2,
+                                                    float dx, float dy) {
+                                if (logView != null) {
+                                    logView.scrollBy(0, (int) (dy * SCROLL_GAIN));
+                                    updateFollowingState();
+                                }
+                                return true;
+                            }
+                        });
+
+        this.logView.setOnTouchListener(new android.view.View.OnTouchListener() {
+            @Override
+            public boolean onTouch(android.view.View v, android.view.MotionEvent ev) {
+                if (ev.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                    stopFling();
+                    following = false;
+                }
+                detector.onTouchEvent(ev);
+                if (ev.getActionMasked() == android.view.MotionEvent.ACTION_UP
+                        || ev.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) {
+                    updateFollowingState();
+                }
+                return true;
+            }
+        });
+    }
+
+    /** 跟手放大系数（1.0 = 完全 1:1）。1.6 倍手感更接近聊天软件。 */
+    private static final float SCROLL_GAIN = 1.6f;
+
+    /** fling 每帧衰减系数。0.90 约能甩出两三屏。 */
+    private static final float FLING_DECAY = 0.90f;
+
+    /** fling 最小速度（px/帧）。 */
+    private static final int FLING_MIN = 2;
+
+    private boolean flingRunning = false;
+
+    /** ★ 1.6.9：开始一段惯性滑动。 */
+    private void startFling(final int startVelocity) {
+        stopFling();
+        this.flingRunning = true;
+        final Runnable step = new Runnable() {
+            int v = startVelocity;
+
+            @Override
+            public void run() {
+                if (!flingRunning || logView == null) {
+                    return;
+                }
+                if (Math.abs(v) < FLING_MIN) {
+                    flingRunning = false;
+                    updateFollowingState();
+                    return;
+                }
+                logView.scrollBy(0, v);
+                v = (int) (v * FLING_DECAY);
+                logView.postDelayed(this, 16);
+            }
+        };
+        this.logView.post(step);
+    }
+
+    /** ★ 1.6.9：停止惯性滑动。 */
+    private void stopFling() {
+        this.flingRunning = false;
+    }
+
+
+    /** ★ 1.6.9：按当前滚动位置刷新「是否跟随」。 */
+    private void updateFollowingState() {
+        if (this.logView == null) {
+            return;
+        }
+        final android.text.Layout layout = this.logView.getLayout();
+        if (layout == null) {
+            return;
+        }
+        final int contentBottom = layout.getLineTop(this.logView.getLineCount());
+        final int viewBottom = this.logView.getScrollY() + this.logView.getHeight();
+        final boolean atBottom = (contentBottom - viewBottom) <= FOLLOW_THRESHOLD_PX;
+        this.following = atBottom;
+        if (atBottom) {
+            showNewLogHint(false);
+        }
+    }
+
+    /** ★ 1.6.9：显示/隐藏「有新日志 ↓」提示。 */
+    private void showNewLogHint(final boolean show) {
+        if (this.newLogHint == null) {
+            return;
+        }
+        this.handler.post(new Runnable() {
+            @Override
+            public void run() {
+                if (newLogHint == null) {
+                    return;
+                }
+                newLogHint.setVisibility(show
+                        ? android.view.View.VISIBLE : android.view.View.GONE);
+            }
+        });
     }
 
     @Override

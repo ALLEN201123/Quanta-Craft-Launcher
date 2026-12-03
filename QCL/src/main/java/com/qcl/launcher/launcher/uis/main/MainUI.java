@@ -995,29 +995,8 @@ private void applyCachedVersionName() {
                                     }
                                     return kotlin.Unit.INSTANCE;
                                 }
-                            },
-                            // ★ 1.6.7：右侧账号头像的「帽子层」开关（与 3D 皮肤层独立）
-                            com.qcl.launcher.skin.utils.Avatar.showHat,
-                            new kotlin.jvm.functions.Function1<Boolean, kotlin.Unit>() {
-                                @Override
-                                public kotlin.Unit invoke(Boolean on) {
-                                    try {
-                                        com.qcl.launcher.skin.utils.Avatar.showHat =
-                                                (on != null && on.booleanValue());
-                                        // ★ 1.6.7：面板还开着的时候，主界面被 Dialog 盖住，
-                                        //   View 的 width 可能是 0 —— 直接 post 重画会合成出
-                                        //   0×0 的空图，看起来就是"没有立刻刷新"。
-                                        //   这里改成「先按缓存尺寸立即重画一次」，
-                                        //   面板关掉后 onStart 还会再刷一次兜底。
-                                        refreshRightAvatar();
-                                        if (accountSkinFace != null) {
-                                            accountSkinFace.invalidate();
-                                        }
-                                    } catch (Throwable ignored) {
-                                    }
-                                    return kotlin.Unit.INSTANCE;
-                                }
                             }
+                            // ★ 1.6.7：右侧账号头像的「帽子层」开关（与 3D 皮肤层独立）
                     );
                 }
             });

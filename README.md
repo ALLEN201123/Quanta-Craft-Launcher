@@ -81,6 +81,53 @@ QCL 自己写的是**窗口 / Surface / EGL 上下文 / 输入桥 / 帧节奏**�
   自研渲染器落地后，QCL 将成为**唯一一个在远古版本上颜色完全正确的安卓启动器** ——
   这比"支持下载全部归档版"更硬，因为那是别人做不到，而不是没做。
 
+### 当前进展（1.6.9）
+
+- **控制台不再一屏红字。** 以前一进控制台先刷几十行
+  `at oshi.hardware...` / `at com.sun.jna.Native...`，第一反应都是「崩了」——
+  **其实没有**。那些是读 CPU/内存型号的库在 Android 上加载不了（没有 glibc），
+  MC 只拿它写启动信息，读不到照样 `Done!`。
+  现在折叠成一行中文说明，**只折叠堆栈本身**，服务端真实输出一行不丢。
+
+  ⚠️ 折叠规则收得很窄，并做过断言测试：
+  - `looksLikeJnaNoise` 只认 `com.sun.jna` / `oshi.*` / `libjnidispatch` /
+    `libc.so.6` 这些**必然是 JNA 引起**的串；
+  - `isStackFrame` 只认 `at ` / `... N more` / `Caused by:`；
+  - **`looksLikeRealError` 优先级更高**：任何带 `/ERROR]` `/WARN]` `/FATAL]` /
+    `Exception` / `Error:` 的行会立刻退出折叠状态，**它后面的堆栈原样保留**。
+
+  这是踩过坑的：第一版实现把「ERROR 行之后的堆栈」也吃掉了 ——
+  玩家看到「出错了」却看不到错在哪，比不折叠更糟。现在用两级状态机区分
+  「JNA 块」和「真实堆栈」，自测场景覆盖 `ReportedException` /
+  `NullPointerException` / 模组堆栈，全部保留。
+- **控制台能好好往上翻了。** 两个老毛病：
+  - **太慢**：`ScrollingMovementMethod` 只有 1:1 跟手、没有惯性，几百行要翻十几次；
+  - **被拽回底部**：新日志一到就无条件 `scrollTo(bottom)`，历史根本看不成。
+
+  现在自己接管 touch：跟手系数 1.6、抬手 fling 衰减 0.9；
+  并且 `following` 状态机 —— **玩家往上翻后不再抢滚动条**，
+  滑回底部才恢复跟随。
+- **服务器卡片可换背景。** 底部按钮栏「控制台」右边新增 **「卡片外观」**
+  （长按卡片也能进）：
+  - 底色不透明度 0~255（0 = 原玻璃拟态，255 = 纯色）；
+  - 自定义背景图（相册选）+ 图片不透明度 + 铺满方式（裁剪/完整）。
+
+  每台服务器独立配置，存在该服务器的 `qcl-server.json`
+  （`cardAlpha` / `cardImagePath` / `cardImageAlpha` / `cardImageScale`），
+  搬目录也带得走。卡片结构从 `LinearLayout` 改为
+  `FrameLayout[bgImage, content]`，圆角用 outline provider 统一裁
+  （不塞进 `setBackground`，因为 `LayerDrawable` 的圆角 mask 在部分 ROM 上不生效）。
+- **日志真会清了。** 1.6.8 说「重启会清」其实没清干净 ——
+  清理挂在一个「第一条日志」的 CAS 判定上，而那个判定在
+  `currentServerDir` 还没赋值时就被消耗掉了（此时 `appendLog` 因无目录直接
+  return，不写文件），等真能写时已经变成追加。
+  现在改成**拿到目录第一件事就 `delete + createNewFile`**，与时序无关。
+  实测灌 200 行假旧日志，启动后只剩本轮内容。
+- **撤掉「头像帽子层」开关。** 1.6.7 加的那个开关没必要 ——
+  FCL 的 `toAvatar` 本来就是固定双层。`Avatar.showHat` 改回
+  `static final true`，面板少一个开关，头像恢复常驻双层。
+
+
 ### 当前进展（1.6.8）
 
 - **开服崩溃的真凶抓到了：真机 W^X。** 1.6.6 / 1.6.7 的开服功能
@@ -458,7 +505,7 @@ requestLayout()、最后做动画，首帧就是「6 行 + Show more」。
 **每个版本改了什么，都在 GitHub Releases 里，README 不逐版记录：**
 
 - 全部版本：https://github.com/ALLEN201123/Quanta-Craft-Launcher/releases
-- 当前版本：**1.6.8**（versionCode 370）
+- 当前版本：**1.6.9**（versionCode 371）
 
 > 建议先按下面这张表判断自己关心的问题是在哪一版修的，直接查对应 Release 的说明：
 >

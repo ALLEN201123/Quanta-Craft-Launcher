@@ -65,6 +65,9 @@ public class ServerUI extends BaseUI implements View.OnClickListener {
     private Button btnStop;
     private Button btnConsole;
 
+    /** ★ 1.6.9：「卡片外观」入口（背景透明度 / 自定义背景图）。 */
+    private Button btnLook;
+
     /** ★ 1.6.6：删除服务器按钮（用户反馈「建过的服务器没法删」）。 */
     private Button btnDelete;
 
@@ -108,6 +111,11 @@ public class ServerUI extends BaseUI implements View.OnClickListener {
         this.btnStart = this.activity.findViewById(R.id.server_btn_start);
         this.btnStop = this.activity.findViewById(R.id.server_btn_stop);
         this.btnConsole = this.activity.findViewById(R.id.server_btn_console);
+        // ★ 1.6.9：卡片外观入口（放在「控制台」右边）
+        this.btnLook = this.activity.findViewById(R.id.server_btn_look);
+        if (this.btnLook != null) {
+            this.btnLook.setOnClickListener(this);
+        }
         // ★ 1.6.6：删除服务器
         this.btnDelete = this.activity.findViewById(R.id.server_btn_delete);
         this.btnTunnel = this.activity.findViewById(R.id.server_btn_tunnel);
@@ -156,6 +164,24 @@ public class ServerUI extends BaseUI implements View.OnClickListener {
                     // 先 bind 再跳：崩溃页要知道读哪个目录的日志
                     crashUI.bind(cfg.getDir());
                     ServerUI.this.activity.uiManager.switchMainUI(crashUI);
+                }
+            });
+            // ★ 1.6.9：长按卡片 → 打开「卡片外观」（底色透明度 / 自定义背景图）
+            this.adapter.setOnItemLongClick(new ServerListAdapter.OnItemLongClick() {
+                @Override
+                public void onLongClick(final ServerConfig cfg) {
+                    com.qcl.launcher.launcher.dialogs.server.ServerCardLookDialog.show(
+                            ServerUI.this.activity, cfg, new
+                                    com.qcl.launcher.launcher.dialogs.server
+                                            .ServerCardLookDialog.OnChanged() {
+                                @Override
+                                public void onChanged() {
+                                    try {
+                                        ServerUI.this.adapter.notifyDataSetChanged();
+                                    } catch (Throwable ignored) {
+                                    }
+                                }
+                            });
                 }
             });
             this.serverList.setAdapter(this.adapter);
@@ -1311,6 +1337,29 @@ public class ServerUI extends BaseUI implements View.OnClickListener {
             }
             return;
         }
+        // ★ 1.6.9：卡片外观（背景透明度 / 自定义背景图）。
+        //   放在「控制台」右边，与玩家预期一致 ——
+        //   之前只挂在卡片长按里，玩家找不到。
+        if (id == R.id.server_btn_look) {
+            if (this.selected != null) {
+                com.qcl.launcher.launcher.dialogs.server.ServerCardLookDialog.show(
+                        this.activity, this.selected,
+                        new com.qcl.launcher.launcher.dialogs.server
+                                .ServerCardLookDialog.OnChanged() {
+                            @Override
+                            public void onChanged() {
+                                try {
+                                    if (adapter != null) {
+                                        adapter.notifyDataSetChanged();
+                                    }
+                                } catch (Throwable ignored) {
+                                }
+                            }
+                        });
+            }
+            return;
+        }
+
         if (id == R.id.server_btn_delete) {
             confirmDeleteSelected();
             return;

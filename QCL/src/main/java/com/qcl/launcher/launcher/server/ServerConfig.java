@@ -131,6 +131,39 @@ public final class ServerConfig {
     @SerializedName("createdAt")
     public long createdAt = 0L;
 
+    // ─────────────────────────── 卡片外观（★ 1.6.9） ───────────────────────────
+
+    /**
+     * 卡片背景不透明度，0~255。
+     *
+     * <p>{@code 255} = 完全不透明（纯色/纯图），{@code 0} = 全透明（沿用原来的玻璃拟态）。
+     * 默认 {@code 0} —— 与 1.6.8 及以前的观感一致，不改变老玩家的习惯。
+     */
+    public int cardAlpha = 0;
+
+    /**
+     * 卡片自定义背景图路径（本地文件绝对路径）。
+     *
+     * <p>为空表示不用图片，只按 {@link #cardAlpha} 调整默认底色。
+     * 图片由玩家自己在设置里选（走系统文件选择器），启动器只记路径、不复制。
+     */
+    public String cardImagePath = "";
+
+    /**
+     * 自定义图片叠在默认底色之上的不透明度，0~255。
+     *
+     * <p>{@code 0} 表示图片视为完全透明（等于不用），{@code 255} 表示图片完全不透明。
+     * 默认 {@code 255} —— 玩家选了图就该看得见。
+     */
+    public int cardImageAlpha = 255;
+
+    /**
+     * 图片铺满方式：0 = 居中裁剪铺满（centerCrop），1 = 完整显示（fitCenter）。
+     *
+     * <p>默认 0：卡片是固定比例的横条，cover 观感更好。
+     */
+    public int cardImageScale = 0;
+
     // ---- 非持久化（瞬态） ----
 
     private transient File dir;

@@ -1,6 +1,43 @@
 {
   "announcements": [
     {
+      "id": 119,
+      "significant": true,
+      "outdated": false,
+      "minVersion": 0,
+      "maxVersion": 2147483647,
+      "specificLang": [],
+      "title": [
+        {
+          "lang": "zh_CN",
+          "text": "QCL 1.6.9：控制台不再吓人 + 卡片能换背景 + 日志真会清了"
+        },
+        {
+          "lang": "zh_TW",
+          "text": "QCL 1.6.9：控制台不再嚇人 + 卡片能換背景 + 日誌真會清了"
+        },
+        {
+          "lang": "en_US",
+          "text": "QCL 1.6.9: calmer console, card backgrounds, logs actually clear"
+        }
+      ],
+      "date": "2026-12-04",
+      "content": [
+        {
+          "lang": "zh_CN",
+          "text": "【1.6.9：控制台不再吓人 + 卡片能换背景 + 日志真会清了】\n\n这一版都在收拾观感和手感上的毛病 —— 服务端本身没改，\n但它「看起来」终于像个正常能用的东西了。\n\n━━━ 一、控制台不再一屏红字 ━━━\n\n以前一进控制台，先刷几十行这样的东西：\n\n  at oshi.hardware.platform.linux.LinuxCentralProcessor.<init>(...)\n  at com.sun.jna.Native.<clinit>(Native.java:225)\n  ... 8 more\n\n第一反应都是「服务器崩了」。**其实没有** —— 那些是读 CPU/内存型号\n用的库在 Android 上加载不了（Android 没有 glibc），\nMC 只是拿它写启动信息，读不到也照样 `Done!`。\n\n现在这段会折叠成**一行中文**：\n\n  （这里省略了一段 JNA/oshi 的报错 —— 只是读不到 CPU/内存型号，\n    不影响开服；原文已写入 qcl-launch.log）\n\n· 只折叠**堆栈本身**，服务端的真实输出一行不丢\n· 真正的报错（`[Server thread/ERROR]` 和它的堆栈）**完整保留** ——\n  上次 1.6.5 那版矫枉过正把 Done 都吃了，这次每一条都做过断言测试\n· 原文仍在 `<服务端目录>/qcl-launch.log`，排查时随时能看\n\n━━━ 二、控制台终于能好好往上翻了 ━━━\n\n以前两个毛病：\n\n· **往上滑太慢** —— 手指划一下只走一点点，几百行日志要翻十几次\n· **下面一有新输出就把你拽回底部** —— 根本看不成历史\n\n现在：\n\n· 加了惯性甩动，划一下就滑好几屏（跟手系数 1.6 倍，衰减 0.9）\n· **你不滑回底部，它就不会拽你** —— 有新日志时只在角落提示\n· 滑回底部后自动恢复跟随\n\n━━━ 三、服务器卡片可以换背景了 ━━━\n\n底部按钮栏「控制台」右边多了一个 **「卡片外观」**：\n\n· **底色不透明度** 0~255 —— 0 是全透明（沿用原来的玻璃拟态），\n  255 是纯色；中间随意\n· **自定义背景图** —— 从相册挑一张，铺在这张卡片上\n· **图片不透明度** 0~255\n· **铺满方式** —— 裁剪铺满 / 完整显示\n\n每个服务器单独记，互不影响。设置存在该服务器的 `qcl-server.json` 里，\n换手机搬目录也带得走。\n\n（长按卡片也能打开同一个设置框。）\n\n━━━ 四、日志真会清了 ━━━\n\n1.6.8 说「重启会清日志」，但实际没清干净 —— 因为清理代码\n挂在一个「第一条日志」的判定上，而那个判定在目录还没赋值时就\n被消耗掉了，等能写文件时已经变成追加。\n\n现在改成：**拿到服务端目录的第一件事就是删掉旧日志重建**，\n跟调用时序彻底无关。实测灌 200 行假旧日志进去，启动后只剩本轮内容。\n\n━━━ 五、动作面板里那个开关撤了 ━━━\n\n1.6.7 加过一个「头像帽子层」开关，但它其实没必要 ——\nFCL 的头像本来就是固定双层的。撤掉后头像恢复常驻双层，\n少一个开关少一分困惑。\n\n━━━ 已知限制 ━━━\n\n· 服务端跑在 :server 进程里，运行期间请保持应用在前台\n· STUN 打洞对对称型 NAT 无效（部分移动网络），此时请用 frp\n· 樱花 / 魅 frp 需要实名，这是服务方的要求\n· universal 包仅供本地测试：MuMu 等模拟器会把它强装成 arm64 转译，\n  而 JRE 按物理 CPU 选 x86_64，进程与 JRE 不匹配 ⇒ 游戏进不去。\n  模拟器用 x86_64 包，真机用 arm64 / arm 包。\n\n—— 遇到问题请到 QQ 群反馈，记得带上版本号、手机型号、Android 版本和日志。"
+        },
+        {
+          "lang": "zh_TW",
+          "text": "【1.6.9：控制台不再吓人 + 卡片能换背景 + 日志真会清了】\n\n这一版都在收拾观感和手感上的毛病 —— 服务端本身没改，\n但它「看起来」终于像个正常能用的东西了。\n\n━━━ 一、控制台不再一屏红字 ━━━\n\n以前一进控制台，先刷几十行这样的东西：\n\n  at oshi.hardware.platform.linux.LinuxCentralProcessor.<init>(...)\n  at com.sun.jna.Native.<clinit>(Native.java:225)\n  ... 8 more\n\n第一反应都是「服务器崩了」。**其实没有** —— 那些是读 CPU/内存型号\n用的库在 Android 上加载不了（Android 没有 glibc），\nMC 只是拿它写启动信息，读不到也照样 `Done!`。\n\n现在这段会折叠成**一行中文**：\n\n  （这里省略了一段 JNA/oshi 的报错 —— 只是读不到 CPU/内存型号，\n    不影响开服；原文已写入 qcl-launch.log）\n\n· 只折叠**堆栈本身**，服务端的真实输出一行不丢\n· 真正的报错（`[Server thread/ERROR]` 和它的堆栈）**完整保留** ——\n  上次 1.6.5 那版矫枉过正把 Done 都吃了，这次每一条都做过断言测试\n· 原文仍在 `<服务端目录>/qcl-launch.log`，排查时随时能看\n\n━━━ 二、控制台终于能好好往上翻了 ━━━\n\n以前两个毛病：\n\n· **往上滑太慢** —— 手指划一下只走一点点，几百行日志要翻十几次\n· **下面一有新输出就把你拽回底部** —— 根本看不成历史\n\n现在：\n\n· 加了惯性甩动，划一下就滑好几屏（跟手系数 1.6 倍，衰减 0.9）\n· **你不滑回底部，它就不会拽你** —— 有新日志时只在角落提示\n· 滑回底部后自动恢复跟随\n\n━━━ 三、服务器卡片可以换背景了 ━━━\n\n底部按钮栏「控制台」右边多了一个 **「卡片外观」**：\n\n· **底色不透明度** 0~255 —— 0 是全透明（沿用原来的玻璃拟态），\n  255 是纯色；中间随意\n· **自定义背景图** —— 从相册挑一张，铺在这张卡片上\n· **图片不透明度** 0~255\n· **铺满方式** —— 裁剪铺满 / 完整显示\n\n每个服务器单独记，互不影响。设置存在该服务器的 `qcl-server.json` 里，\n换手机搬目录也带得走。\n\n（长按卡片也能打开同一个设置框。）\n\n━━━ 四、日志真会清了 ━━━\n\n1.6.8 说「重启会清日志」，但实际没清干净 —— 因为清理代码\n挂在一个「第一条日志」的判定上，而那个判定在目录还没赋值时就\n被消耗掉了，等能写文件时已经变成追加。\n\n现在改成：**拿到服务端目录的第一件事就是删掉旧日志重建**，\n跟调用时序彻底无关。实测灌 200 行假旧日志进去，启动后只剩本轮内容。\n\n━━━ 五、动作面板里那个开关撤了 ━━━\n\n1.6.7 加过一个「头像帽子层」开关，但它其实没必要 ——\nFCL 的头像本来就是固定双层的。撤掉后头像恢复常驻双层，\n少一个开关少一分困惑。\n\n━━━ 已知限制 ━━━\n\n· 服务端跑在 :server 进程里，运行期间请保持应用在前台\n· STUN 打洞对对称型 NAT 无效（部分移动网络），此时请用 frp\n· 樱花 / 魅 frp 需要实名，这是服务方的要求\n· universal 包仅供本地测试：MuMu 等模拟器会把它强装成 arm64 转译，\n  而 JRE 按物理 CPU 选 x86_64，进程与 JRE 不匹配 ⇒ 游戏进不去。\n  模拟器用 x86_64 包，真机用 arm64 / arm 包。\n\n—— 遇到问题请到 QQ 群反馈，记得带上版本号、手机型号、Android 版本和日志。"
+        },
+        {
+          "lang": "en_US",
+          "text": "[1.6.9: calmer console, card backgrounds, logs actually clear]\n\nA polish release. The server itself is unchanged, but the whole thing finally\nlooks like something you can use.\n\n=== 1. The console no longer greets you with a wall of red ===\n\nOpening the console used to dump dozens of lines like:\n\n  at oshi.hardware.platform.linux.LinuxCentralProcessor.<init>(...)\n  at com.sun.jna.Native.<clinit>(Native.java:225)\n  ... 8 more\n\nwhich reads as \"the server crashed\". It did not. That is the CPU/memory probe\nlibrary failing to load on Android (no glibc); MC only uses it for the startup\nreport and reaches Done! regardless.\n\nIt now collapses into one Chinese line:\n\n  (a JNA/oshi error was omitted here - it only means the CPU/memory model could\n   not be read, hosting is unaffected; the original text is in qcl-launch.log)\n\n- Only the stack itself is folded; the server's real output is untouched\n- Genuine errors ([Server thread/ERROR] and its stack) are kept in full -\n  an earlier build over-folded and swallowed even \"Done\", so this version has\n  assertion tests for every case\n- The raw text stays in <serverDir>/qcl-launch.log\n\n=== 2. The console scrolls properly now ===\n\nTwo problems before:\n- scrolling up was painfully slow - hundreds of lines took a dozen swipes\n- any new output yanked you back to the bottom\n\nNow:\n- fling added (1.6x finger gain, 0.9 decay) - one swipe covers several screens\n- it will not drag you down until you scroll back to the bottom yourself\n- auto-follow resumes once you do\n\n=== 3. Server cards can have backgrounds ===\n\nA new \"Card appearance\" button sits to the right of \"Console\" in the bottom bar:\n- base opacity 0-255 (0 = the old translucent look, 255 = solid)\n- custom background image from your gallery\n- image opacity 0-255\n- fill mode: center-crop or fit\n\nStored per server in its qcl-server.json, so moving the directory keeps it.\nLong-pressing a card opens the same dialog.\n\n=== 4. Logs really do clear now ===\n\n1.6.8 claimed to clear on restart but did not: the clearing hung off a\n\"first line\" flag that was consumed before the directory was assigned, so by\nthe time writing was possible it had already become an append. Now the file is\ndeleted and recreated the moment the server directory is known. Verified by\nseeding 200 fake old lines - only the current run survives.\n\n=== 5. Removed one switch from the animation panel ===\n\n1.6.7 added an \"avatar hat layer\" toggle that was never needed - FCL's avatar\nis always two-layer. Removing it restores the permanent two-layer look and\nleaves one less confusing switch.\n\n=== Known limits ===\n\n- The server runs in the :server process; keep the app in the foreground\n- STUN does not work behind symmetric NAT (some carriers) - use frp\n- SakuraFrp / MeFrp require real-name verification from the provider\n- universal is for local testing only: emulators force it to arm64 translation\n  while the JRE picks x86_64 by physical CPU, so the game will not start.\n  Use x86_64 on emulators, arm64/arm on phones."
+        }
+      ]
+    },
+    {
       "id": 118,
       "significant": true,
       "outdated": false,
