@@ -348,6 +348,31 @@ public class ServerHostActivity extends Activity {
                 ? cfg.buildJavaArgs()
                 : defaultArgs(jarName, maxHeapMb);
 
+        // ★★★ 1.6.8：**进程内 JVM 也要显式指定 java.io.tmpdir**。
+        //
+        //   真机日志证据：
+        //     [Server thread/WARN]: Failed to get the temporary directory; falling back to: /tmp
+        //   Android 上没有 /tmp —— MC 的临时文件（世界存档的 .tmp、region 重写）
+        //   会写失败，表现为"存档慢/偶发崩"。
+        //
+        //   1.6.6 的 exec 模式是在 shell 命令里拼 `-Djava.io.tmpdir=...`，
+        //   现在改成进程内 JVM，那条路不走了，所以必须补在这里。
+        //   注意要插在 `-jar` 之前（JVM 只解析第一个非选项参数之前的 -D）。
+        try {
+            final File tmpDir = new File(dir, "tmp");
+            if (!tmpDir.isDirectory()) {
+                //noinspection ResultOfMethodCallIgnored
+                tmpDir.mkdirs();
+            }
+            int at = args.indexOf("-jar");
+            if (at < 0) {
+                at = 0;
+            }
+            args.add(at, "-Djava.io.tmpdir=" + tmpDir.getAbsolutePath());
+            appendLog("tmpdir = " + tmpDir.getAbsolutePath());
+        } catch (Throwable ignored) {
+        }
+
         // ---- 诊断：每一项都是 dlopen 失败的常见原因 ----
         appendLog("javaHome = " + javaHome);
         appendLog("serverDir = " + serverDir);
@@ -380,73 +405,64 @@ public class ServerHostActivity extends Activity {
             return;
         }
 
-            // ★★★ 1.6.6：改为**独立子进程 exec**，不再用进程内 JVM。
-            //
-            //   进程内 JVM 的问题（本轮真机/模拟器实测）：
-            //     ① 依赖 libpojavexec 的 JNI_OnLoad 成功 —— 而它在 :server 进程里
-            //        会因 CallbackBridge 类初始化失败而 abort（已修，但仍脆弱）；
-            //     ② 一个进程只能启一次 JVM —— 停服后进程不退出就无法再开，
-            //        退到后台又会被系统杀，玩家体验是「只能开一次」；
-            //     ③ 拿不到独立 stdin，停止只能绕 RCON。
-            //
-            //   子进程 exec 三个问题一起解决：JVM 在 shell 里跑、退出即释放、
-            //   stdin 是真管道（直接写 stop 就是终端敲回车）。
-            //
-            //   ServerProcessLauncher 早就写好了（exec / chmod / stdin / forceStop
-            //   都在），此前只是没有接线 —— 这里补上。
+        // ★★★★★ 1.6.8：**改回进程内 JVM**（JNI 起，不 exec）。
+        //
+        //   ▍为什么必须改回来
+        //   1.6.6/1.6.7 用 `/system/bin/sh -c "exec <jre>/bin/java ..."` 起独立子进程，
+        //   在**模拟器**上能跑（MuMu 的 SELinux 是 Permissive），
+        //   但在**真机**上必然失败：
+        //     · targetSdk = 34 ⇒ Android 10+ 的 **W^X** 策略生效，
+        //       禁止 execve 应用数据目录（/data/data/<pkg>/）里的 ELF；
+        //     · 真机 SELinux 是 Enforcing，把这条拦死；
+        //     · chmod、补 libc++_shared.so、LD_LIBRARY_PATH 全都救不了 ——
+        //       卡在 execve 那一步本身。
+        //   本文件的注释 L294-301 其实早就写明了这一点（"native 层 fork + execve
+        //   同样被拦…libpojavexec 走 JLI_Launch，从不 exec，所以不碰 W^X"），
+        //   1.6.6 改成 exec 是走了回头路。
+        //
+        //   ▍为什么进程内 JVM 现在可以了
+        //   以前它有三个顾虑，现在都不成立：
+        //     ① libpojavexec 的 JNI_OnLoad 在 :server 进程里 abort ——
+        //        已在 1.6.6 修掉（input_bridge_v3.c / utils.c 改惰性解析）；
+        //     ② 「一个进程只能启一次 JVM」—— 这里本来就跑在 :server 独立进程里，
+        //        进程与 Activity 同生共死，停服即 finish，不会污染主进程；
+        //     ③ 拿不到 stdin —— JVM 就在本进程，`System.in` 是通的，
+        //        命令队列把指令写进来即可（原有 ServerCommandQueue 仍然有效）。
+        //
+        //   所以：**JNI 起 JVM**，全程不碰 execve，真机也能跑。
+        appendLog("以进程内 JVM 方式启动（JNI，不 exec）…");
         new Thread(new Runnable() {
             @Override
             public void run() {
-                final ServerProcessLauncher launcher =
-                        new ServerProcessLauncher(javaHome, serverDir, args)
-                        // ★ 1.6.7：把 APK 的 lib 目录交给启动器 ——
-                        //   JRE 的 bin/java 是 NDK 桩，依赖 libc++_shared.so，
-                        //   那个 so 只在 APK lib 目录里。不传的话 exec 会报
-                        //   library "libc++_shared.so" not found（退出码 126）。
-                        .setNativeLibraryDir(
-                                getApplicationInfo().nativeLibraryDir);
-                ServerHostActivity.this.launcher = launcher;
-
-                appendLog("以独立子进程方式启动（exec，不占用本进程 JVM 名额）…");
-
-                final boolean ok = launcher.start(new ServerProcessLauncher.Listener() {
+                int code = -1;
+                try {
+                    // ★ launchAPIInstaller 内部会 arrayList.remove(0) ——
+                    //   所以第 0 位必须先塞一个占位（安装器分支也是这么做的，见 L253-254）。
+                    final ArrayList<String> full = new ArrayList<String>(args);
+                    full.add(0, "java");
+                    code = JREUtils.launchAPIInstaller(
+                            ServerHostActivity.this, javaHome, full, serverDir);
+                } catch (Throwable th) {
+                    appendLog("❌ 启动 JVM 抛异常：" + th);
+                    code = -1;
+                }
+                final int finalCode = code;
+                runOnUiThread(new Runnable() {
                     @Override
-                    public void onLine(String line) {
-                        appendLog(line);
-                    }
-
-                    @Override
-                    public void onExit(int code) {
-                        // ★ 1.6.6：删运行标记 —— 主进程靠它的存在与否判断服务端是否还活着。
-                        //   这是「stop 之后还显示运行中」的关键清理点：
-                        //   标记不删，主进程就会一直认为服务端活着。
-                        exitCodeForReport = code;
-                        // 立刻删标记：不能等心跳那一轮，否则主进程要过 0.5~1 秒才更新
+                    public void run() {
+                        exitCodeForReport = finalCode;
                         deleteRunningMark(dir);
-                        appendLog("服务端退出码 = " + code
-                                + (code == 0 ? "（正常）" : "（非 0 = 异常）"));
-                        recordExitState(dir, code);
-                        ServerStopSignal.reportResult(dir, true, "exit=" + code);
+                        appendLog("服务端退出码 = " + finalCode
+                                + (finalCode == 0 ? "（正常）" : "（非 0 = 异常）"));
+                        recordExitState(dir, finalCode);
+                        ServerStopSignal.reportResult(dir, true, "exit=" + finalCode);
                         stopStopSignalWatcher();
                         ServerStopSignal.clear(dir);
                         finishSoon();
                     }
-
-                    @Override
-                    public void onStartFailed(String reason) {
-                        exitCodeForReport = -1;
-                        appendLog("❌ 启动失败：" + reason);
-                        recordExitState(dir, -1);
-                        ServerStopSignal.reportResult(dir, false, "start_failed");
-                        finishSoon();
-                    }
                 });
-
-                if (!ok) {
-                    appendLog("❌ 子进程没有起来，上面有具体原因。");
-                }
             }
-        }, "qcl-server-exec").start();
+        }, "qcl-server-jvm").start();
 
         // ★ 1.6.6：写「运行中」标记，供主进程跨进程判断服务端是否还活着。
         //   主进程没有 runtime 对象（子进程模式），只能靠文件层面的事实。

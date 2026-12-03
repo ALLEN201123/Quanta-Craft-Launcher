@@ -1,6 +1,43 @@
 {
   "announcements": [
     {
+      "id": 118,
+      "significant": true,
+      "outdated": false,
+      "minVersion": 0,
+      "maxVersion": 2147483647,
+      "specificLang": [],
+      "title": [
+        {
+          "lang": "zh_CN",
+          "text": "QCL 1.6.8：开服崩溃真凶抓到了（真机 W^X）"
+        },
+        {
+          "lang": "zh_TW",
+          "text": "QCL 1.6.8：開服崩潰真兇抓到了（真機 W^X）"
+        },
+        {
+          "lang": "en_US",
+          "text": "QCL 1.6.8: the real cause of the server crash (W^X on real devices)"
+        }
+      ],
+      "date": "2026-12-03",
+      "content": [
+        {
+          "lang": "zh_CN",
+          "text": "【1.6.8：开服崩溃真凶抓到了（真机 W^X）】\n\n先说结论：**1.6.6 / 1.6.7 的开服功能，在真机上从来就没成功过。**\n模拟器能开，真机一点就崩 —— 这跟手机型号、MC 版本都无关。\n\n━━━ 真凶：W^X + targetSdk 34 ━━━\n\nAndroid 10 起有个安全策略叫 **W^X**（写和执行不能同时给）：\n只要应用声明 `targetSdk >= 29`，系统就**禁止执行应用数据目录\n（/data/data/<包名>/）里的任何可执行文件**。\n\nQCL 的 JRE 就解压在那里。1.6.6 为了「让服务端跑独立进程」，\n用了 `/system/bin/sh -c \"exec <JRE>/bin/java ...\"` ——\n这一步在真机上必然被系统拒绝。\n\n为什么模拟器能跑：MuMu 等模拟器的 SELinux 是 `Permissive`（宽松模式），\n不执行这条策略。真机是 `Enforcing`，拦得死。\n\n我上一版以为是「权限不够」和「缺 libc++_shared.so」，\n补了执行权限、复制了 so、改了库搜索路径 ——\n**这些都没用**，因为卡在 execve 那一步本身，跟依赖能不能找到无关。\n\n（而且 ServerHostActivity 自己的注释里早就写过这件事：\n「native 层 fork + execve 同样被拦」「libpojavexec 走 JLI_Launch，从不 exec」。\n1.6.6 改成 exec 是走了回头路。）\n\n━━━ 修法：改回进程内 JVM ━━━\n\n现在服务端回到 `JREUtils.launchAPIInstaller` → `VMLauncher.launchJVM`，\n这条路走的是 **JNI**，由启动器自己把 JVM 拉起来，**全程不 exec任何东西**，\n所以完全不碰 W^X。\n\n服务端仍然跑在独立的 `:server` 进程里，不占启动器自己的内存 ——\n这点没变，开服的同时还是能进游戏。\n\n以前不敢用进程内 JVM 的三个顾虑，现在都不成立了：\n  · `libpojavexec` 初始化崩溃 —— 1.6.6 已修（改惰性解析）\n  · 「一个进程只能启一次 JVM」—— 本来就跑在 :server 里，停服即退出\n  · 拿不到 stdin —— JVM 就在本进程，命令队列直接写进去\n\n━━━ 顺带修的一个隐患 ━━━\n\n进程内模式下漏传了临时目录，MC 会报：\n\n  Failed to get the temporary directory; falling back to: /tmp\n\n而 Android 根本没有 `/tmp`。世界存档的临时文件（region 重写、\nlevel.dat 保存）会写失败 —— 表现为存档慢、偶发崩档。\n\n现在显式传 `-Djava.io.tmpdir=<服务端目录>/tmp`，并且保证插在 `-jar` 前面\n（JVM 只认第一个非选项参数之前的 -D）。\n\n━━━ 实测 ━━━\n\n· 服务端：`Done (1.020s)!`，端口 25565 正常监听\n· 客户端连入：状态查询返回 1.21.11 / 在线 0-20\n· tmpdir 警告：消失\n· 正版验证：仍由你在创建服务器时自己选，默认离线\n\n━━━ 如果你之前开服失败过 ━━━\n\n抱歉，上一版那个「修了权限应该就好了」的判断是错的。\n现在这版是真机上能跑的路子。装上之后：\n\n  1. 进「服务器」页，点「启动」\n  2. 控制台出现「以进程内 JVM 方式启动（JNI，不 exec）…」就是对的\n  3. 等出现 `Done (…) ! For help, type \"help\"` 即成功\n\n如果还是不行，请把 `qcl-launch.log` 发出来，\n这次日志会写明 tmpdir、javaHome、启动参数，能直接定位。\n\n—— 遇到问题请到 QQ 群反馈，记得带上版本号、手机型号、Android 版本和日志。"
+        },
+        {
+          "lang": "zh_TW",
+          "text": "【1.6.8：开服崩溃真凶抓到了（真机 W^X）】\n\n先说结论：**1.6.6 / 1.6.7 的开服功能，在真机上从来就没成功过。**\n模拟器能开，真机一点就崩 —— 这跟手机型号、MC 版本都无关。\n\n━━━ 真凶：W^X + targetSdk 34 ━━━\n\nAndroid 10 起有个安全策略叫 **W^X**（写和执行不能同时给）：\n只要应用声明 `targetSdk >= 29`，系统就**禁止执行应用数据目录\n（/data/data/<包名>/）里的任何可执行文件**。\n\nQCL 的 JRE 就解压在那里。1.6.6 为了「让服务端跑独立进程」，\n用了 `/system/bin/sh -c \"exec <JRE>/bin/java ...\"` ——\n这一步在真机上必然被系统拒绝。\n\n为什么模拟器能跑：MuMu 等模拟器的 SELinux 是 `Permissive`（宽松模式），\n不执行这条策略。真机是 `Enforcing`，拦得死。\n\n我上一版以为是「权限不够」和「缺 libc++_shared.so」，\n补了执行权限、复制了 so、改了库搜索路径 ——\n**这些都没用**，因为卡在 execve 那一步本身，跟依赖能不能找到无关。\n\n（而且 ServerHostActivity 自己的注释里早就写过这件事：\n「native 层 fork + execve 同样被拦」「libpojavexec 走 JLI_Launch，从不 exec」。\n1.6.6 改成 exec 是走了回头路。）\n\n━━━ 修法：改回进程内 JVM ━━━\n\n现在服务端回到 `JREUtils.launchAPIInstaller` → `VMLauncher.launchJVM`，\n这条路走的是 **JNI**，由启动器自己把 JVM 拉起来，**全程不 exec任何东西**，\n所以完全不碰 W^X。\n\n服务端仍然跑在独立的 `:server` 进程里，不占启动器自己的内存 ——\n这点没变，开服的同时还是能进游戏。\n\n以前不敢用进程内 JVM 的三个顾虑，现在都不成立了：\n  · `libpojavexec` 初始化崩溃 —— 1.6.6 已修（改惰性解析）\n  · 「一个进程只能启一次 JVM」—— 本来就跑在 :server 里，停服即退出\n  · 拿不到 stdin —— JVM 就在本进程，命令队列直接写进去\n\n━━━ 顺带修的一个隐患 ━━━\n\n进程内模式下漏传了临时目录，MC 会报：\n\n  Failed to get the temporary directory; falling back to: /tmp\n\n而 Android 根本没有 `/tmp`。世界存档的临时文件（region 重写、\nlevel.dat 保存）会写失败 —— 表现为存档慢、偶发崩档。\n\n现在显式传 `-Djava.io.tmpdir=<服务端目录>/tmp`，并且保证插在 `-jar` 前面\n（JVM 只认第一个非选项参数之前的 -D）。\n\n━━━ 实测 ━━━\n\n· 服务端：`Done (1.020s)!`，端口 25565 正常监听\n· 客户端连入：状态查询返回 1.21.11 / 在线 0-20\n· tmpdir 警告：消失\n· 正版验证：仍由你在创建服务器时自己选，默认离线\n\n━━━ 如果你之前开服失败过 ━━━\n\n抱歉，上一版那个「修了权限应该就好了」的判断是错的。\n现在这版是真机上能跑的路子。装上之后：\n\n  1. 进「服务器」页，点「启动」\n  2. 控制台出现「以进程内 JVM 方式启动（JNI，不 exec）…」就是对的\n  3. 等出现 `Done (…) ! For help, type \"help\"` 即成功\n\n如果还是不行，请把 `qcl-launch.log` 发出来，\n这次日志会写明 tmpdir、javaHome、启动参数，能直接定位。\n\n—— 遇到问题请到 QQ 群反馈，记得带上版本号、手机型号、Android 版本和日志。"
+        },
+        {
+          "lang": "en_US",
+          "text": "[1.6.8: the real cause of the server crash (W^X on real devices)]\n\nStraight to it: server hosting in 1.6.6 / 1.6.7 **never actually worked on a\nreal device**. It worked on emulators, crashed on phones. Nothing to do with\nthe phone model or the MC version.\n\n=== The real cause: W^X + targetSdk 34 ===\n\nAndroid 10 introduced W^X (no write + execute): any app declaring\n`targetSdk >= 29` is **forbidden from executing files inside its own data\ndirectory** (/data/data/<pkg>/).\n\nThat is exactly where QCL unpacks its JRE. 1.6.6 used\n`/system/bin/sh -c \"exec <JRE>/bin/java ...\"` to run the server in its own\nprocess - which the system rejects on real devices, always.\n\nWhy emulators worked: MuMu and friends run SELinux in Permissive mode and\nskip that policy. Real devices are Enforcing.\n\nThe previous release blamed execute bits and a missing libc++_shared.so and\n\"fixed\" both. Neither mattered - the block is at execve itself, before any\ndependency resolution happens.\n\n(The comments in ServerHostActivity already documented this: native\nfork+execve is blocked too, and libpojavexec goes through JLI_Launch and\nnever execs. 1.6.6 went backwards.)\n\n=== The fix: back to an in-process JVM ===\n\nThe server now goes through `JREUtils.launchAPIInstaller` ->\n`VMLauncher.launchJVM`, which is **JNI** - the launcher brings the JVM up\nitself and **never execs anything**, so W^X does not apply.\n\nThe server still runs in its own `:server` process, so it does not eat the\nlauncher's memory, and you can still play while hosting.\n\nThe three old reasons for avoiding an in-process JVM no longer hold:\n  - libpojavexec init crash - fixed in 1.6.6 (lazy symbol resolution)\n  - \"one JVM per process\" - it already runs in :server, which exits on stop\n  - no stdin - the JVM is in this process, the command queue writes to it\n\n=== One more thing fixed ===\n\nThe in-process path was missing the temp dir, so MC logged:\n\n  Failed to get the temporary directory; falling back to: /tmp\n\nAndroid has no /tmp. World save temp files (region rewrite, level.dat)\nwould fail to write - slow saves, occasional corruption.\n\nIt now passes `-Djava.io.tmpdir=<serverDir>/tmp`, placed before `-jar`\n(the JVM only honours -D options before the first non-option argument).\n\n=== Verified ===\n\n- Server: `Done (1.020s)!`, port 25565 listening\n- Client status query: 1.21.11, 0/20 players\n- The tmpdir warning is gone\n- Online mode is still your choice, offline by default\n\n=== If hosting failed for you before ===\n\nSorry - the \"execute permission should fix it\" call last release was wrong.\nThis build is the path that actually works on real devices.\n\n  1. Open Servers, tap Start\n  2. Seeing \"以进程内 JVM 方式启动（JNI，不 exec）…\" in the console means it\n     took the right path\n  3. Wait for `Done (...) ! For help, type \"help\"` and you are up\n\nStill failing? Send `qcl-launch.log`. It now records tmpdir, javaHome and\nthe full argument list, which is enough to pin it down."
+        }
+      ]
+    },
+    {
       "id": 117,
       "significant": true,
       "outdated": false,

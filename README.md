@@ -81,6 +81,52 @@ QCL 自己写的是**窗口 / Surface / EGL 上下文 / 输入桥 / 帧节奏**�
   自研渲染器落地后，QCL 将成为**唯一一个在远古版本上颜色完全正确的安卓启动器** ——
   这比"支持下载全部归档版"更硬，因为那是别人做不到，而不是没做。
 
+### 当前进展（1.6.8）
+
+- **开服崩溃的真凶抓到了：真机 W^X。** 1.6.6 / 1.6.7 的开服功能
+  **在真机上从来就没成功过** —— 模拟器能开，真机一点就崩，
+  跟手机型号、MC 版本都无关。
+
+  Android 10 起有个安全策略叫 **W^X**（写和执行不能同时给）：
+  应用声明 `targetSdk >= 29` 时，系统**禁止执行应用数据目录
+  （`/data/data/<包名>/`）里的任何可执行文件**。QCL 的 JRE 正好解压在那里。
+
+  1.6.6 为了「服务端跑独立进程」用了
+  `/system/bin/sh -c "exec <JRE>/bin/java ..."` —— 真机上必然被拒。
+
+  | 环境 | SELinux | exec `bin/java` |
+  |---|---|---|
+  | MuMu 等模拟器 | `Permissive` | 能跑 |
+  | 真机 | `Enforcing` | 被拦死 |
+
+  上一版把原因判成「执行权限不够」+「缺 `libc++_shared.so`」，
+  补了 `chmod`、复制了 so、改了 `LD_LIBRARY_PATH` —— **全部无用**，
+  因为卡在 `execve` 本身，与依赖解析无关。
+  （`ServerHostActivity` 原注释其实早已写明：
+  「native 层 `fork + execve` 同样被拦」「`libpojavexec` 走 `JLI_Launch`，
+  从不 exec，所以不碰 W^X」——1.6.6 改成 exec 是走了回头路。）
+- **修法：改回进程内 JVM。** 服务端走
+  `JREUtils.launchAPIInstaller` → `VMLauncher.launchJVM`（**JNI**），
+  由启动器自己把 JVM 拉起来，**全程不 exec 任何东西**，因此完全不碰 W^X。
+  服务端仍然跑在独立的 `:server` 进程里，不占启动器内存，开服同时能进游戏。
+
+  以前不敢用进程内 JVM 的三个顾虑都不成立了：
+  - `libpojavexec` 初始化崩溃 —— 1.6.6 已修（改惰性符号解析）；
+  - 「一个进程只能启一次 JVM」—— 本来就跑在 `:server` 里，停服即 `finish()`；
+  - 拿不到 stdin —— JVM 就在本进程，命令队列直接写进去。
+
+  ⚠️ `launchAPIInstaller` 内部会 `arrayList.remove(0)`，
+  调用方必须先 `add(0, "java")` 占位，否则参数整体错位。
+- **顺带修：进程内模式漏传临时目录。** MC 会报
+  `Failed to get the temporary directory; falling back to: /tmp`，
+  而 Android 没有 `/tmp` —— 世界存档的临时文件（region 重写、`level.dat`）
+  写失败，表现为存档慢、偶发崩档。
+  现在显式传 `-Djava.io.tmpdir=<serverDir>/tmp`，且必须插在 `-jar` 之前
+  （JVM 只解析第一个非选项参数之前的 `-D`）。
+- **实测**：`Done (0.993s)!`，端口 25565 监听，客户端状态查询返回
+  1.21.11 / 在线 0-20，tmpdir 警告消失。
+
+
 ### 当前进展（1.6.7）
 
 - **开服终于真的能启动了 —— 这是本版最要紧的一修。** 1.6.6 把服务端改成
@@ -412,7 +458,7 @@ requestLayout()、最后做动画，首帧就是「6 行 + Show more」。
 **每个版本改了什么，都在 GitHub Releases 里，README 不逐版记录：**
 
 - 全部版本：https://github.com/ALLEN201123/Quanta-Craft-Launcher/releases
-- 当前版本：**1.6.7**（versionCode 369）
+- 当前版本：**1.6.8**（versionCode 370）
 
 > 建议先按下面这张表判断自己关心的问题是在哪一版修的，直接查对应 Release 的说明：
 >
