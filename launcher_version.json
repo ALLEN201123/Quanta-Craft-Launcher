@@ -1,17 +1,13 @@
 {
-    "latestRelease": {
-        "versionCode": 362,
-        "versionName": "1.6.0",
-        "date": "2026-11-07",
-        "url": [
-            "https://github.com/ALLEN201123/Quanta-Craft-Launcher/releases/download/v1.6.0/QCL-release-1.6.0-universal.apk",
-            "https://github.com/ALLEN201123/Quanta-Craft-Launcher/releases/download/v1.6.0/QCL-release-1.6.0-arm64.apk",
-            "https://github.com/ALLEN201123/Quanta-Craft-Launcher/releases/download/v1.6.0/QCL-release-1.6.0-arm.apk",
-            "https://github.com/ALLEN201123/Quanta-Craft-Launcher/releases/download/v1.6.0/QCL-release-1.6.0-x86_64.apk",
-            "https://github.com/ALLEN201123/Quanta-Craft-Launcher/releases/download/v1.6.0/QCL-release-1.6.0-x86.apk"
-        ],
-        "netdiskUrl": "https://pan.quark.cn/s/f2c26c4fb66b",
-        "updateLog": "【1.6.0：老版本也能用 MobileGlues 了 —— 内置 SFPEW 兼容层】\n\n这一版的核心是：**把 SimpleFPEWrapper 当成兼容层叠在渲染器上**，让原本只能跑 1.17+ 的\nMobileGlues 也能跑 1.8.9、b1.x 这些远古/固定管线版本。\n\n一、为什么以前 MG 跑不了老版本\n\nMobileGlues 只实现 GLES 3.x，**没有固定管线**（glBegin/glEnd、glMatrixMode 这类即时模式）。\n而 1.16 及更早的游戏大量依赖固定管线 —— 所以以前 MG 的最低版本被卡在 1.17。\n\n现在 SFPEW 补上了这一层：游戏经 libSimpleFPEWrapper.so 解析 GL 符号，\n固定管线调用被翻译成 GLES，MG 只承担 EGL 与驱动。\n\n**真机实测通过**：inf-20100618（infdev 远古版）+ MobileGlues，\n日志显示 GL RENDERER: Adreno 750 | OpenGL ES 3.2 (SFPEW 26.11-dev)。\n\n二、怎么用\n\n1. 渲染器选 MobileGlues；\n2. 直接启动老版本 —— **不需要开任何开关**（内置渲染器是自动叠加的）。\n\n自带固定管线的渲染器（Krypton Wrapper / Holy GL4ES / VGPU / Zink）会自动不叠加，\n避免多一层透传开销。装了 Angelica / Actinium 这类自带 FPE 的模组时，整层跳过。\n\n三、渲染器选择界面改成卡片式\n\n以前一行纯文本塞「名称 / 版本区间 / 推荐 / 内置 / 当前 / 警告」六七项，读起来像乱码。\n现在每条是一张卡片：名称 + 状态徽章、版本区间 + 一句说明、有问题时才出现的红色警告；\n当前使用的整卡浅蓝高亮。「高级设置」独立成灰卡，不会跟渲染器混淆。\n\n四、更正一处此前的错误结论\n\n1.5.8 曾把 26.3 崩溃归因到 MobileGlues 的 glGetString 返回 NULL，**那个结论是错的**。\n真正起作用的是追加官方参数 --graphicsBackend vulkan，它跟渲染器无关 ——\n换任何渲染器都同样生效。README 已按事实更正，不再把 26.3 的启动问题算在 MG 头上。\n\n（本版为 1.6.0，versionCode 362）"
-    },
-    "latestPrerelease": null
+  "latestRelease": {
+    "versionCode": 372,
+    "versionName": "1.7.0",
+    "date": "2026-12-10",
+    "url": [
+      "https://github.com/ALLEN201123/Quanta-Craft-Launcher/releases/download/v1.7.0/QCL-release-1.7.0-all.apk"
+    ],
+    "updateLog": "【1.7.0：11w49a 那批快照能启动了 + 支持 26.4】\n\n这一版修的是「语言码大小写」这个老坑的第三个变种，另外把 26.4 全部补齐。\n\n━━━ 一、11w49a / 11w50a / 12w01a 起不来 ━━━\n\n现象：这三版启动后长时间进不去主菜单，实际上游戏已经崩了。\n\n根因不在游戏本体，在启动器写 options.txt 的 lang 值时把大小写弄反了：\n这几版只认大写的 zh_CN，而启动器写进去的是小写 zh_cn，游戏读不到语言文件就崩。\n\n为什么一直没发现：旧逻辑有一道「太老的版本不动」的闸门，阈值写的是「1.1 以前」。\n但 11w49a~12w01a 这几个快照排在 1.1 正式版之前 —— 于是它们被当成「太老」直接跳过，\n语言码根本没被规范化。\n\n这次把闸门改成按版本族分别判断：\n· 11w49a 之前的快照 → 不动（那时语言系统还没改制）\n· 11w49a ~ 1.11 之前 → 地区码转大写（zh_CN）\n· 1.11 及以后 → 地区码转小写（zh_cn）\n· alpha / beta / infinidev / classic 这些远古版本 → 不动（靠中文补丁注入）\n\n顺带修好一个长期隐患：b1.10 这类 beta 版本号以前会被误解析成正式版 1.10。\n现在远古版本一律不动，不再靠巧合。\n\n━━━ 二、支持 Minecraft 26.4 ━━━\n\n26.4 正式版已于 2026-12-08 发布。这一版把四处只写到 26.3 的地方补齐：\n\n· 下载页版本列表\n· NeoForge 加载器版本下拉（26.4 目前有 3 个构建）\n· 模组 / 资源包 / 整合包的版本筛选\n· 实验室的种子查询器（版本下拉默认已选 26.4）\n\n━━━ 三、说明 ━━━\n\n「语言码大小写」这个坑，QCL 前后踩过三次：\n第一次是 1.1 卡在 Mojang 图标（1.5.4 修好），\n第二次是 1.1 被版本号解析误判（10 月修好），\n这次是同一处闸门误伤了 11w49a 那一批快照。\n\n现在已按电脑版（qcl-pc）早就写对",
+    "netdiskUrl": ""
+  },
+  "latestPrerelease": null
 }
