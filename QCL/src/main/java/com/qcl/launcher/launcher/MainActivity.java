@@ -177,6 +177,21 @@ implements View.OnClickListener {
     //   下面这些 native 方法。这里改成等价的**纯 Java 实现**，彻底摘掉对它的依赖。
     @Override
     protected void onCreate(Bundle bundle) {
+        // ★ 测试钩子（2026-12-10）：setprop debug.qcl.selftest 1 后启动本页，
+        //   会把 normalizeMinecraftLang 的全部用例打到 logcat（TAG=QCLSelfTest）。
+        //   默认关闭，对正常使用零影响；仅为真机/模拟器验证 11w49a 修复用。
+        try {
+            String flag = System.getProperty("debug.qcl.selftest");
+            if (flag == null) {
+                Class<?> sp = Class.forName("android.os.SystemProperties");
+                java.lang.reflect.Method get = sp.getMethod("get", String.class);
+                flag = (String) get.invoke(null, "debug.qcl.selftest");
+            }
+            if ("1".equals(flag)) {
+                com.qcl.launcher.utils.LangSelfTest.run();
+            }
+        } catch (Throwable ignored) {
+        }
         // ★★★★★ 2026-10-16：记下「本次创建时生效的夜间模式位」。
         //   onConfigurationChanged 只在**真的变化**时才 recreate()，
         //   重建后这里会重新记录新值 ⇒ 不会无限重建。

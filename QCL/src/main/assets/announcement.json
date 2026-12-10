@@ -1,6 +1,43 @@
 {
   "announcements": [
     {
+      "id": 120,
+      "significant": true,
+      "outdated": false,
+      "minVersion": 0,
+      "maxVersion": 2147483647,
+      "specificLang": [],
+      "title": [
+        {
+          "lang": "zh_CN",
+          "text": "QCL 1.7.0：11w49a 那批快照能启动了 + 支持 26.4"
+        },
+        {
+          "lang": "zh_TW",
+          "text": "QCL 1.7.0：11w49a 那批快照能啟動了 + 支援 26.4"
+        },
+        {
+          "lang": "en_US",
+          "text": "QCL 1.7.0: 11w49a-era snapshots launch + Minecraft 26.4"
+        }
+      ],
+      "date": "2026-12-10",
+      "content": [
+        {
+          "lang": "zh_CN",
+          "text": "【1.7.0：11w49a 那批快照能启动了 + 支持 26.4】\n\n这一版修的是「语言码大小写」这个老坑的第三个变种，另外把 26.4 全部补齐。\n\n━━━ 一、11w49a / 11w50a / 12w01a 起不来 ━━━\n\n现象：这三版启动后长时间进不去主菜单，实际上游戏已经崩了。\n\n根因不在游戏本体，在启动器写 options.txt 的 lang 值时把大小写弄反了：\n这几版只认大写的 zh_CN，而启动器写进去的是小写 zh_cn，游戏读不到语言文件就崩。\n\n为什么一直没发现：旧逻辑有一道「太老的版本不动」的闸门，阈值写的是「1.1 以前」。\n但 11w49a~12w01a 这几个快照排在 1.1 正式版之前 —— 于是它们被当成「太老」直接跳过，\n语言码根本没被规范化。\n\n这次把闸门改成按版本族分别判断：\n· 11w49a 之前的快照 → 不动（那时语言系统还没改制）\n· 11w49a ~ 1.11 之前 → 地区码转大写（zh_CN）\n· 1.11 及以后 → 地区码转小写（zh_cn）\n· alpha / beta / infinidev / classic 这些远古版本 → 不动（靠中文补丁注入）\n\n顺带修好一个长期隐患：b1.10 这类 beta 版本号以前会被误解析成正式版 1.10。\n现在远古版本一律不动，不再靠巧合。\n\n━━━ 二、支持 Minecraft 26.4 ━━━\n\n26.4 正式版已于 2026-12-08 发布。这一版把四处只写到 26.3 的地方补齐：\n\n· 下载页版本列表\n· NeoForge 加载器版本下拉（26.4 目前有 3 个构建）\n· 模组 / 资源包 / 整合包的版本筛选\n· 实验室的种子查询器（版本下拉默认已选 26.4）\n\n━━━ 三、说明 ━━━\n\n「语言码大小写」这个坑，QCL 前后踩过三次：\n第一次是 1.1 卡在 Mojang 图标（1.5.4 修好），\n第二次是 1.1 被版本号解析误判（10 月修好），\n这次是同一处闸门误伤了 11w49a 那一批快照。\n\n现在已按电脑版（qcl-pc）早就写对的四档判定重做，不再各写各的。"
+        },
+        {
+          "lang": "zh_TW",
+          "text": "【1.7.0：11w49a 那批快照能啟動了 + 支援 26.4】\n\n這一版修的是「語言碼大小寫」這個老坑的第三個變種，另外把 26.4 全部補齊。\n\n━━━ 一、11w49a / 11w50a / 12w01a 起不來 ━━━\n\n現象：這三版啟動後長時間進不去主選單，實際上遊戲已經崩了。\n\n根因不在遊戲本體，在啟動器寫 options.txt 的 lang 值時把大小寫弄反了：\n這幾版只認大寫的 zh_CN，而啟動器寫進去的是小寫 zh_cn，遊戲讀不到語言檔就崩。\n\n為什麼一直沒發現：舊邏輯有一道「太老的版本不動」的閘門，閾值寫的是「1.1 以前」。\n但 11w49a~12w01a 這幾個快照排在 1.1 正式版之前 —— 於是它們被當成「太老」直接跳過，\n語言碼根本沒被規範化。\n\n這次把閘門改成按版本族分別判斷：\n· 11w49a 之前的快照 → 不動（那時語言系統還沒改制）\n· 11w49a ~ 1.11 之前 → 地區碼轉大寫（zh_CN）\n· 1.11 及以後 → 地區碼轉小寫（zh_cn）\n· alpha / beta / infinidev / classic 這些遠古版本 → 不動（靠中文補丁注入）\n\n順帶修好一個長期隱患：b1.10 這類 beta 版本號以前會被誤解析成正式版 1.10。\n現在遠古版本一律不動，不再靠巧合。\n\n━━━ 二、支援 Minecraft 26.4 ━━━\n\n26.4 正式版已於 2026-12-08 發布。這一版把四處只寫到 26.3 的地方補齊：\n\n· 下載頁版本清單\n· NeoForge 載入器版本下拉（26.4 目前有 3 個組建）\n· 模組 / 資源包 / 整合包的版本篩選\n· 實驗室的種子查詢器（版本下拉預設已選 26.4）\n\n━━━ 三、說明 ━━━\n\n「語言碼大小寫」這個坑，QCL 前後踩過三次：\n第一次是 1.1 卡在 Mojang 圖示（1.5.4 修好），\n第二次是 1.1 被版本號解析誤判（10 月修好），\n這次是同一處閘門誤傷了 11w49a 那一批快照。\n\n現在已按電腦版（qcl-pc）早就寫對的四檔判定重做，不再各寫各的。"
+        },
+        {
+          "lang": "en_US",
+          "text": "[1.7.0: 11w49a-era snapshots now launch + Minecraft 26.4 support]\n\nThis release fixes the third variant of an old \"language code casing\" bug,\nand completes 26.4 support across the launcher.\n\n=== 1. 11w49a / 11w50a / 12w01a would not start ===\n\nSymptom: these three versions sat at the Mojang logo for a long time and never\nreached the main menu - the game had actually crashed.\n\nRoot cause is in the launcher, not the game: when writing the lang value into\noptions.txt, the region code casing was wrong. These versions only ship\nzh_CN.lang (uppercase), while the launcher wrote zh_cn (lowercase). The game\ncould not find its language file and crashed.\n\nWhy it went unnoticed: the old logic had a \"leave ancient versions alone\" gate\nwith the threshold set to \"before 1.1\". But 11w49a..12w01a snapshots sit BEFORE\nthe 1.1 release, so they were treated as \"too old\" and skipped entirely - the\nlanguage code was never normalised.\n\nThe gate now decides per version family:\n- snapshots before 11w49a    -> leave alone (language system not reworked yet)\n- 11w49a up to before 1.11   -> region code UPPERCASE (zh_CN)\n- 1.11 and later             -> region code lowercase (zh_cn)\n- alpha / beta / indev / infdev / classic -> leave alone (handled by the\n  Chinese patch pack)\n\nAlso fixed a long-standing hazard: beta version ids like b1.10 used to be\nmis-parsed as the release 1.10. Ancient versions are now left alone, no longer\nrelying on coincidence.\n\n=== 2. Minecraft 26.4 support ===\n\n26.4 was released on 2026-12-08. Four places that stopped at 26.3 are now\nupdated:\n- download page version list\n- NeoForge loader version dropdown (26.4 currently has 3 builds)\n- mod / resource pack / modpack version filters\n- the seed map tool in the lab (the version dropdown now defaults to 26.4)\n\n=== 3. Note ===\n\nThis \"language code casing\" trap has been hit three times: 1.1 stuck at the\nMojang logo (fixed in 1.5.4), 1.1 mis-judged by version parsing (fixed in\nOctober), and now the same gate affecting the 11w49a batch.\n\nThe logic has been rebuilt to match the four-tier rule the PC edition\n(qcl-pc) already had, so the two codes no longer diverge."
+        }
+      ]
+    },
+    {
       "id": 119,
       "significant": true,
       "outdated": false,

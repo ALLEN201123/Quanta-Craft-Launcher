@@ -186,7 +186,8 @@ public final class RendererCompat {
     //     · Holy-GL4ES / VGPU：远古可用（老 OpenGL 2.x 路线）—— min 留空
     //     · Krypton Wrapper：**最好的，支持全部版本** —— min/max/displayMax 全留空 ⇒「支持所有版本」
     //     · Zink / VirGL / Freedreno：实际跑不了 indev/infdev/classic —— min 填 1.8 走区间文案
-    //     · MobileGlues：上限提到 **26.3**（描述里"26.3 正式版待支持"也一并更新）
+    //     · MobileGlues：上限已提到 **26.4**（★ 2026-12-10 更正：代码里本来就是 "26.4"，
+    //       这条注释长期滞后写成 26.3，容易让人以为上限只到 26.3）
     //   recommended：之前 5 个都标 ★推荐，现只保留 Krypton（用户指定的"最好的"）。
     //     · Krypton Wrapper：**最好的，支持全部历史版本（含远古），但不支持 26.3** ——
     //       min 留空 ⇒ 保留「含远古版本」；max 填 26.2 ⇒ 不会误导成支持 26.3
