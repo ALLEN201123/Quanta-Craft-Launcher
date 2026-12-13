@@ -791,6 +791,19 @@ export JAVA_HOME=/path/to/jdk-17
 > **参照并借用了 FCL 的开源代码与设计思路**。FCL 以 GPL-3.0 授权，其源码与许可详见其官方仓库。
 > 在此对其作者与社区致以诚挚谢意。
 
+#### 特别感谢 WEEB123321
+
+QCL 能从 HMCL-PE 里独立出来，WEEB123321 是最初提出这件事的人。他给出的两条理由——
+不独立就拿不到赞助（功劳都算在上游头上）、以及法律风险——也正是 QCL 后来坚持自己走的根子。
+落地就是两步：**1.0.4 改名**（模块 HMCLPE → QCL、包名 `com.tungsten.hmclpe` → `com.qcl.launcher`、项目定名 Quanta Craft Launcher），
+**1.1.1 彻底移除 HMCL-PE 底层**（启动 / 渲染 / 输入 / 运行时改为自研）。
+
+他也给过实打实的技术反馈：PR #1 / issue #1 报出 `distributionUrl` 被写成 `file:///C:/Users/...` 本地绝对路径（别的机器直接构建不了）、
+CI 五处失效、`ZipTools` 的 Zip Slip、`PatchMerger` 比较器写错等真问题，后来都逐条修掉了。
+
+另外，社区版 **QCL-CE / Qcode（`WEEB123321/QCL-QCL-CE`）是此前经授权制作的社区派生版本**，
+包名 `com.qcl.launcher.ce`，可与官方版共存；这里一并致谢。
+
 ## 免责声明
 本项目不包含 Minecraft 游戏本体与资源，使用需自备正版账号（或自建离线账号）。
 多人联机功能仅限中国大陆地区使用。
