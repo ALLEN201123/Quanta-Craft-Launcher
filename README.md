@@ -801,8 +801,8 @@ QCL 能从 HMCL-PE 里独立出来，WEEB123321 是最初提出这件事的人�
 他也给过实打实的技术反馈：PR #1 / issue #1 报出 `distributionUrl` 被写成 `file:///C:/Users/...` 本地绝对路径（别的机器直接构建不了）、
 CI 五处失效、`ZipTools` 的 Zip Slip、`PatchMerger` 比较器写错等真问题，后来都逐条修掉了。
 
-另外，社区版 **QCL-CE / Qcode（`WEEB123321/QCL-QCL-CE`）是此前经授权制作的社区派生版本**，
-包名 `com.qcl.launcher.ce`，可与官方版共存；这里一并致谢。
+另外，他也是社区版 **QCL-CE / Qcode 的作者**——`WEEB123321/QCL-QCL-CE` 由他本人创建与维护，
+是此前**经授权**制作的社区派生版本，包名 `com.qcl.launcher.ce`，可与官方版共存；这里一并致谢。
 
 ## 免责声明
 本项目不包含 Minecraft 游戏本体与资源，使用需自备正版账号（或自建离线账号）。
