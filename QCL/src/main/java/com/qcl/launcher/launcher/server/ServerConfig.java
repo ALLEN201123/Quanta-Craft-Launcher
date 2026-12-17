@@ -96,9 +96,9 @@ public final class ServerConfig {
     @SerializedName("port")
     public int port = 25565;
 
-    /** 是否正版验证（false = 离线模式，手机开服给朋友玩基本都要关）。 */
+    /** 是否正版验证（默认开启；★ 1.7.1 起默认 true：第三方启动器合规要求开服默认只允许正版账号）。 */
     @SerializedName("onlineMode")
-    public boolean onlineMode = false;
+    public boolean onlineMode = true;
 
     /**
      * ★ 1.6.6：{@code enforce-secure-profile} 是否开启。

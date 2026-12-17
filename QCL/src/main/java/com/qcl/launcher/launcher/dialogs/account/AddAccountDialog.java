@@ -156,6 +156,19 @@ AdapterView.OnItemSelectedListener {
         this.microsoftLayout = (LinearLayout)this.findViewById(R.id.microsoft_layout);
         this.externalLayout = (LinearLayout)this.findViewById(R.id.external_layout);
         this.tabLayout.addOnTabSelectedListener((TabLayout.OnTabSelectedListener)this);
+        // ★ 1.7.1：正版账号门禁（MultiMC 做法）+ 移除第三方外置登录入口。
+        //   - 「外置登录」tab 始终移除（官方 AppID 审核不接受替代认证服务）
+        //   - 「离线模式」tab：仅当账号列表里已存在一个登录成功的微软正版账号时才保留
+        //   - 未登录正版时默认落在「微软账户」tab（唯一可用的登录方式）
+        boolean genuine = com.qcl.launcher.auth.AccountGate.hasGenuineAccount(InitializeSetting.initializeAccounts(this.getContext()));
+        int externalIndex = this.tabLayout.getTabCount() - 1;
+        if (externalIndex >= 0) {
+            this.tabLayout.removeTabAt(externalIndex);
+        }
+        if (!genuine) {
+            // 此时 tab 0 = 离线模式，tab 1（原 tab 2）= 微软账户；移除离线 tab 后微软账户成为 tab 0
+            this.tabLayout.removeTabAt(0);
+        }
         this.tabLayout.selectTab(this.tabLayout.getTabAt(0));
         this.login = (Button)this.findViewById(R.id.login);
         this.cancel = (Button)this.findViewById(R.id.cancel_login);
@@ -380,7 +393,7 @@ AdapterView.OnItemSelectedListener {
         if (intent != null) {
             data = intent.getData();
         }
-        if (data != null && data.getScheme().equals("ms-xal-00000000402b5328") && data.getHost().equals("auth")) {
+        if (data != null && data.getScheme().equals("ms-xal-" + com.qcl.launcher.auth.microsoft.OAuthClient.clientId()) && data.getHost().equals("auth")) {
             String error = data.getQueryParameter("error");
             String error_description = data.getQueryParameter("error_description");
             if (error != null) {

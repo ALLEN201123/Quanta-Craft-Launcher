@@ -140,7 +140,7 @@ implements View.OnClickListener {
         if (intent != null) {
             data = intent.getData();
         }
-        if (data != null && data.getScheme().equals("ms-xal-00000000402b5328") && data.getHost().equals("auth")) {
+        if (data != null && data.getScheme().equals("ms-xal-" + com.qcl.launcher.auth.microsoft.OAuthClient.clientId()) && data.getHost().equals("auth")) {
             String error = data.getQueryParameter("error");
             String error_description = data.getQueryParameter("error_description");
             if (error != null) {

@@ -27,10 +27,10 @@ import java.util.Map;
  *
  * <p><b>端点与参数照抄 FCL</b>（{@code fclcore/auth/OAuth.java}，已核对）：
  * <pre>
- *   取码  POST https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode
- *         client_id=00000000402b5328  scope=service::user.auth.xboxlive.com::MBI_SSL
- *   换令牌 POST https://login.microsoftonline.com/consumers/oauth2/v2.0/token
- *         client_id=...  grant_type=urn:ietf:params:oauth:grant-type:device_code
+ *   取码  POST https://login.live.com/oauth20_connect.srf
+ *         client_id=&lt;构建期注入的 oauth_api_key&gt;  scope=service::user.auth.xboxlive.com::MBI_SSL
+ *   换令牌 POST https://login.live.com/oauth20_token.srf
+ *         client_id=&lt;同上&gt;  grant_type=urn:ietf:params:oauth:grant-type:device_code
  *         device_code=&lt;上一步的 device_code&gt;
  * </pre>
  * 拿到 {@code refresh_token} 后交给既有的 {@link Msa}，
@@ -45,7 +45,7 @@ public final class MsaDeviceCode {
      *
      * <p><b>两次踩坑记录（别再犯）</b>：
      * <ol>
-     *   <li>先照抄 WebView 的 {@code 00000000402b5328} + 新式 AAD 端点
+     *   <li>先走新式 AAD 端点
      *       {@code login.microsoftonline.com/consumers/oauth2/v2.0/devicecode}
      *       → <b>AADSTS700016</b>（"应用不存在于此目录"），取码直接失败。</li>
      *   <li>再换成第三方启动器常用的公开 AAD 客户端
@@ -70,8 +70,13 @@ public final class MsaDeviceCode {
      * </ul>
      * 客户端 ID 沿用 WebView 那个（同一套 Live 应用，账号互通）。
      */
-    public static final String CLIENT_ID = "00000000402b5328";
+    // ★ 1.7.1：CLIENT_ID 改为构建期注入（见 OAuthClient / build.gradle 的 oauth_api_key）。
     private static final String SCOPE = "service::user.auth.xboxlive.com::MBI_SSL";
+
+    /** 当前构建注入的 Microsoft OAuth client_id。 */
+    public static String clientId() {
+        return OAuthClient.clientId();
+    }
 
     /** 老通道：申请设备码。 */
     private static final String DEVICE_CODE_URL = "https://login.live.com/oauth20_connect.srf";
@@ -122,7 +127,7 @@ public final class MsaDeviceCode {
      */
     public static DeviceCode requestDeviceCode() throws Exception {
         Map<String, String> form = new LinkedHashMap<>();
-        form.put("client_id", CLIENT_ID);
+        form.put("client_id", OAuthClient.clientId());
         form.put("scope", SCOPE);
         // ★ 老通道必须带这个，否则微软不认是设备码请求
         form.put("response_type", "device_code");
@@ -166,7 +171,7 @@ public final class MsaDeviceCode {
      */
     public static PollOutcome pollOnce(String deviceCode) throws Exception {
         Map<String, String> form = new LinkedHashMap<>();
-        form.put("client_id", CLIENT_ID);
+        form.put("client_id", OAuthClient.clientId());
         form.put("grant_type", "urn:ietf:params:oauth:grant-type:device_code");
         form.put("device_code", deviceCode);
         // ★ 老通道要求带 redirect_url（注意是 url，不是 uri）

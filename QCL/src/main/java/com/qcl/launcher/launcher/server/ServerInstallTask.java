@@ -57,8 +57,8 @@ public final class ServerInstallTask {
     private int port = 25565;
     private String motd = null;
     private boolean acceptEula = false;
-    /** ★ 1.6.6：是否开正版验证（false = 离线模式，任何账号都能进）。 */
-    public boolean onlineMode = false;
+    /** ★ 1.6.6：是否开正版验证（false = 离线模式，任何账号都能进）。★ 1.7.1 起默认 true（只允许正版账号）。 */
+    public boolean onlineMode = true;
     private boolean generateStartScript = true;
     private int maxHeapMb = 0;
     private String coreId = null;

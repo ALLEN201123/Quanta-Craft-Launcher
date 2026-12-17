@@ -615,13 +615,10 @@ public final class ServerProperties {
         boolean changed = false;
         changed |= setIfMissing(KEY_SERVER_PORT, String.valueOf(port > 0 ? port : 25565));
         changed |= setIfMissing(KEY_MOTD, motd == null ? "QCL 服主の世界" : motd);
-        // ★ online-mode 默认写 false：手机上开服基本都是局域网/朋友直连，没有正版验证通道；
-        //   写 true 会让所有离线客户端登不上，而玩家根本不知道要来这里改。
-        changed |= setIfMissing(KEY_ONLINE_MODE, "false");
-        // ★ 1.6.6：enforce-secure-profile 必须同时关掉。
-        //   1.19+ 它会要求客户端带签名链，离线账号根本给不出来 ——
-        //   只关 online-mode 不关它是**连不上的**（实测：握手后服务端直接断开）。
-        changed |= setIfMissing(KEY_ENFORCE_SECURE_PROFILE, "false");
+        // ★ 1.7.1：online-mode 默认写 true —— 只允许正版账号进入；玩家可在创建对话框手动取消。
+        changed |= setIfMissing(KEY_ONLINE_MODE, "true");
+        // ★ 1.7.1：enforce-secure-profile 跟随 online-mode 默认开启。
+        changed |= setIfMissing(KEY_ENFORCE_SECURE_PROFILE, "true");
         changed |= setIfMissing(KEY_MAX_PLAYERS, "10");
         changed |= setIfMissing(KEY_LEVEL_NAME, "world");
         changed |= setIfMissing(KEY_VIEW_DISTANCE, "8");      // 手机内存有限，默认比官方的 10 保守

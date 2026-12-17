@@ -1,6 +1,43 @@
 {
   "announcements": [
     {
+      "id": 121,
+      "significant": true,
+      "outdated": false,
+      "minVersion": 0,
+      "maxVersion": 2147483647,
+      "specificLang": [],
+      "title": [
+        {
+          "lang": "zh_CN",
+          "text": "QCL 1.7.1：先登录正版账号，才能使用离线账号"
+        },
+        {
+          "lang": "zh_TW",
+          "text": "QCL 1.7.1：先登入正版帳號，才能使用離線帳號"
+        },
+        {
+          "lang": "en_US",
+          "text": "QCL 1.7.1: sign in with a genuine account before using offline accounts"
+        }
+      ],
+      "date": "2026-12-17",
+      "content": [
+        {
+          "lang": "zh_CN",
+          "text": "【1.7.1：先登录正版账号，才能使用离线账号】\n\n这一版按 Minecraft 官方 AppID 审核的要求做了三件事。\n\n━━━ 一、先登录正版账号，才能使用离线账号（MultiMC 做法） ━━━\n\n· 启动器里还没登录过微软正版账号时：账号页只保留「微软账户」一个登录入口，\n  「离线模式」入口不出现。\n· 登录正版账号之后：离线账号作为正版用户可选的一种本地档案才会出现。\n· 启动时还会再检查一次：没有已登录的微软正版账号时，离线账号会被拦下并提示\n  「请先登录微软正版账号：登录之后才能使用离线账号」。\n\n━━━ 二、移除第三方外置登录入口 ━━━\n\n1.7.1 起不再提供「添加认证服务器」（authlib-injector）入口，\n启动器里只保留微软正版登录这一条路径。\n\n━━━ 三、开服默认开启正版验证 ━━━\n\n· 新建服务器时「正版验证」默认勾选（只允许正版账号进入）。\n· 新生成的 server.properties 默认 online-mode=true。\n· 之前在创建服务器时漏传了这个开关，本版一并修好。\n\n━━━ 四、client_id 改为构建期注入 ━━━\n\n源码里不再硬编码 client_id，改由构建时从本地配置注入。\n\n已装的离线账号不会自动解锁 —— 请先在账号页用微软账户登录一次正版账号。"
+        },
+        {
+          "lang": "zh_TW",
+          "text": "【1.7.1：先登入正版帳號，才能使用離線帳號】\n\n這一版依 Minecraft 官方 AppID 審核的要求做了三件事。\n\n━━━ 一、先登入正版帳號，才能使用離線帳號（MultiMC 做法） ━━━\n\n· 啟動器裡還沒登入過微軟正版帳號時：帳號頁只保留「微軟帳戶」一個登入入口，\n  「離線模式」入口不出現。\n· 登入正版帳號之後：離線帳號作為正版使用者可選的一種本機檔案才會出現。\n· 啟動時還會再檢查一次：沒有已登入的微軟正版帳號時，離線帳號會被攔下並提示\n  「請先登入微軟正版帳號：登入之後才能使用離線帳號」。\n\n━━━ 二、移除第三方外置登入入口 ━━━\n\n1.7.1 起不再提供「新增認證伺服器」（authlib-injector）入口，\n啟動器裡只保留微軟正版登入這一條路徑。\n\n━━━ 三、開服預設開啟正版驗證 ━━━\n\n· 新建伺服器時「正版驗證」預設勾選（只允許正版帳號進入）。\n· 新產生的 server.properties 預設 online-mode=true。\n· 之前在建立伺服器時漏傳了這個開關，本版一併修好。\n\n━━━ 四、client_id 改為建置期注入 ━━━\n\n原始碼裡不再硬編碼 client_id，改由建置時從本機設定注入。\n\n已安裝的離線帳號不會自動解鎖 —— 請先在帳號頁用微軟帳戶登入一次正版帳號。"
+        },
+        {
+          "lang": "en_US",
+          "text": "[1.7.1: sign in with a genuine account before using offline accounts]\n\nThis release addresses the requirements from the Minecraft AppID review.\n\n1. Sign in with a genuine account before using offline accounts (MultiMC style)\n\n- Before any Microsoft account has been signed in, the account page only offers\n  \"Microsoft account\" as the login entry; the \"Offline\" entry is not shown.\n- After a genuine account has been signed in, offline accounts become available\n  as an optional local profile for genuine users.\n- Launching an offline account is checked again: without a signed-in genuine\n  Microsoft account, the launcher refuses and tells you to sign in first.\n\n2. Third-party external login entry removed\n\nThe \"Add authentication server\" (authlib-injector) entry is no longer offered;\nonly the Microsoft genuine login path remains.\n\n3. Servers enable online-mode by default\n\n- The \"online mode\" checkbox is checked by default when creating a server.\n- Newly generated server.properties defaults to online-mode=true.\n- The creation dialog's choice was not passed through before; fixed here.\n\n4. The OAuth client_id is injected at build time\n\nNo client_id is hardcoded in the source; it comes from local configuration at\nbuild time.\n\nExisting offline accounts are not automatically unlocked - sign in once with a\nMicrosoft account on the account page first."
+        }
+      ]
+    },
+    {
       "id": 120,
       "significant": true,
       "outdated": false,

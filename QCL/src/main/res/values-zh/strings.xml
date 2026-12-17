@@ -75,6 +75,7 @@
     <string name="launch_check_dialog_exception_assets_failed">资源文件下载失败，请检查网络并重新安装该版本</string>
     <string name="launch_check_dialog_exception_lib_failed">当前版本缺少必要文件，请检查网络并重新安装该版本</string>
     <string name="launch_check_dialog_exception_no_account">请先添加一个用户</string>
+    <string name="launch_check_dialog_exception_offline_needs_genuine">请先登录微软正版账号：登录之后才能使用离线账号</string>
     <string name="launch_check_dialog_exception_no_game">没有可启动的游戏，你可以点击左侧边栏内的下载按钮安装游戏</string>
 
     <string name="launch_failed_dialog_title">启动失败</string>

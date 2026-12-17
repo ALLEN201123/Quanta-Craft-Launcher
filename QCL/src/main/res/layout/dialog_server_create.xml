@@ -82,7 +82,7 @@
             android:text="@string/server_ui_show_snapshots"
             android:textSize="13sp" />
 
-        <!-- 正版验证开关（默认关闭 = 离线模式，局域网/朋友直连即可进入） -->
+        <!-- 正版验证开关（★ 1.7.1 起默认勾选 = 只允许正版账号进入；玩家可手动取消） -->
         <CheckBox
             android:id="@+id/server_create_online_mode"
             android:layout_width="match_parent"

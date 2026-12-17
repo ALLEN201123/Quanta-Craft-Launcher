@@ -1188,6 +1188,9 @@ public class ServerUI extends BaseUI implements View.OnClickListener {
                     task.setPort(cfg.port);
                     task.setMaxHeapMb(cfg.maxMemoryMb);
                     task.setAcceptEula(true);
+                    // ★ 1.7.1：把创建对话框里选的正版验证开关传下去
+                    //   （此前漏了这一步 —— task 的 onlineMode 一直是它自己的默认值）。
+                    task.setOnlineMode(cfg.onlineMode);
                     // ★ 1.6.6：把 MC 版本传下去 —— 决定要不要开 RCON
                     //   （1.9 以前的服务端没有 RCON）。
                     task.setMcVersion(mcVersion);

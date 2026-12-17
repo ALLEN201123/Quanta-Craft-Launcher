@@ -55,7 +55,8 @@ public class MicrosoftLoginActivity extends AppCompatActivity {
         this.webView.setFocusable(true);
         this.webView.setFocusableInTouchMode(true);
         this.webView.requestFocus();
-        this.webView.loadUrl("https://login.live.com/oauth20_authorize.srf?client_id=00000000402b5328&response_type=code&scope=service%3A%3Auser.auth.xboxlive.com%3A%3AMBI_SSL&redirect_url=https%3A%2F%2Flogin.live.com%2Foauth20_desktop.srf");
+        this.webView.loadUrl("https://login.live.com/oauth20_authorize.srf?client_id=" + OAuthClient.clientId()
+                + "&response_type=code&scope=service%3A%3Auser.auth.xboxlive.com%3A%3AMBI_SSL&redirect_url=https%3A%2F%2Flogin.live.com%2Foauth20_desktop.srf");
     }
 
     @Override
@@ -72,7 +73,7 @@ public class MicrosoftLoginActivity extends AppCompatActivity {
 
         @Override // android.webkit.WebViewClient
         public boolean shouldOverrideUrlLoading(WebView webView, String str) {
-            if (str.startsWith("ms-xal-00000000402b5328")) {
+            if (str.startsWith("ms-xal-" + OAuthClient.clientId())) {
                 Intent intent = new Intent();
                 intent.setData(Uri.parse(str));
                 if (MicrosoftLoginActivity.this.progressBar != null) {

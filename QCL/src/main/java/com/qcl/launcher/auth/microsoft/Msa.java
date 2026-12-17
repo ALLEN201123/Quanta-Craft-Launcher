@@ -51,7 +51,7 @@ public class Msa {
         Log.i("MicroAuth", "isRefresh=" + isRefresh + " (authCode 不打印，含凭据)");
         Map<Object, Object> data = new HashMap<>();
 
-        data.put("client_id", "00000000402b5328");
+        data.put("client_id", OAuthClient.clientId());
         data.put(isRefresh ? "refresh_token" : "code", authcode);
         data.put("grant_type", isRefresh ? "refresh_token" : "authorization_code");
         data.put("redirect_url", "https://login.live.com/oauth20_desktop.srf");

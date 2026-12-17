@@ -51,6 +51,7 @@
     <string name="launch_check_dialog_exception_assets_failed">Preuzimanje datoteke resursa nije uspelo, proverite mrežu i ponovo instalirajte verziju</string>
     <string name="launch_check_dialog_exception_lib_failed">Trenutnoj verziji nedostaju neophodne datoteke, proverite mrežu i ponovo instalirajte verziju</string>
     <string name="launch_check_dialog_exception_no_account">Molim vas prvo dodajte nalog</string>
+    <string name="launch_check_dialog_exception_offline_needs_genuine">Prvo se prijavite Microsoft nalogom: offline nalozi su dostupni samo nakon prijave originalnog Minecraft naloga</string>
     <string name="launch_check_dialog_exception_no_game">Ne postoji igra koja se može pokrenuti, možete je instalirati klikom na dugme za preuzimanje na levoj bočnoj traci</string>
     <string name="launch_failed_dialog_title">Pokretanje neuspešno</string>
     <string name="launch_failed_dialog_positive">Potvrdi</string>
