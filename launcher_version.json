@@ -1,12 +1,12 @@
 {
   "latestRelease": {
-    "versionCode": 373,
-    "versionName": "1.7.1",
-    "date": "2026-12-17",
+    "versionCode": 374,
+    "versionName": "1.7.2",
+    "date": "2026-12-18",
     "url": [
-      "https://github.com/ALLEN201123/Quanta-Craft-Launcher/releases/download/v1.7.1/QCL-release-1.7.1-all.apk"
+      "https://github.com/ALLEN201123/Quanta-Craft-Launcher/releases/download/v1.7.2/QCL-release-1.7.2-all.apk"
     ],
-    "updateLog": "【1.7.1：先登录正版账号，才能使用离线账号】\n\n这一版按 Minecraft 官方 AppID 审核的要求做了三件事。\n\n━━━ 一、先登录正版账号，才能使用离线账号（MultiMC 做法） ━━━\n\n· 启动器里还没登录过微软正版账号时：账号页只保留「微软账户」一个登录入口，\n  「离线模式」入口不出现。\n· 登录正版账号之后：离线账号作为正版用户可选的一种本地档案才会出现。\n· 启动时还会再检查一次：没有已登录的微软正版账号时，离线账号会被拦下并提示\n  「请先登录微软正版账号：登录之后才能使用离线账号」。\n\n━━━ 二、移除第三方外置登录入口 ━━━\n\n1.7.1 起不再提供「添加认证服务器」（authlib-injector）入口，\n启动器里只保留微软正版登录这一条路径。\n\n━━━ 三、开服默认开启正版验证 ━━━\n\n· 新建服务器时「正版验证」默认勾选（只允许正版账号进入）。\n· 新生成的 server.properties 默认 online-mode=true。\n· 之前在创建服务器时漏传了这个开关，本版一并修好。\n\n━━━ 四、client_id 改为构建期注入 ━━━\n\n源码里不再硬编码 client_id，改由构建时从本地配置注入。\n\n已装的离线账号不会自动解锁 —— 请先在账号页用微软账户登录一次正版账号。",
+    "updateLog": "【1.7.2：远古版本的色块 / 天空三角乱色修好了】\n\n根因不在 QCL 自己，而在内置的 gl4es 渲染器：它的 glInterleavedArrays 里，GL_C3F_V3F 的顶点数被写成了 4（应为 3）。这一个数字让 stride 与偏移各错了 4 字节 -> 逐顶点错位 -> 垃圾颜色 + 巨型三角。\n\n这个版重新编译了内置的 4 个 ABI 的 libgl4es_114.so（v1.1.6 源码），只改了上面那一行，其余行为原样保留。\n\n受影响的是用 GL_C3F_V3F 的那一段版本：[c0.0.13a, in-20100124-2310]。in-20100125 起游戏改用 C4UB，本来就没受影响。\n\n注：阴影三角另有一个来源（游戏自身预三角化的数据问题），本版不改它的语义。",
     "netdiskUrl": ""
   },
   "latestPrerelease": null
