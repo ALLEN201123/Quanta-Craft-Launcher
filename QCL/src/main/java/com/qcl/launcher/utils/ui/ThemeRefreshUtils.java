@@ -97,6 +97,12 @@ public final class ThemeRefreshUtils {
             }
         } catch (Throwable ignored) {
         }
+        try {
+            // ★ 1.7.3：之后才 inflate 的条目（ListView / RecyclerView 复用、异步填充的适配器行）
+            //   一挂进视图树就按同一套规则补染，否则会出现「同屏有的行染过、有的没染过」。
+            ThemeTintWatcher.install(activity, color);
+        } catch (Throwable ignored) {
+        }
     }
 
     private static void retintButtons(View view, int color) {
@@ -192,6 +198,11 @@ public final class ThemeRefreshUtils {
         }
         try {
             CheckBoxTintUtils.apply(root, color);
+        } catch (Throwable ignored) {
+        }
+        try {
+            // ★ 1.7.3：对话框里之后才 inflate 的行/控件也补染，避免同屏不一致
+            ThemeTintWatcher.install(root, color);
         } catch (Throwable ignored) {
         }
     }

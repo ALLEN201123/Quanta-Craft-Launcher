@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ★ 1.7.3：下载面板里的一行：标题 / 进度条 / 百分比 / 取消按钮 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingTop="3dp"
+    android:paddingBottom="3dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <TextView
+            android:id="@+id/item_dl_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:textColor="@color/colorPureBlack"
+            android:textSize="11sp" />
+
+        <ImageButton
+            android:id="@+id/item_dl_cancel"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:layout_marginStart="4dp"
+            android:background="@drawable/ic_baseline_close_black"
+            android:padding="3dp"
+            android:contentDescription="@string/dialog_negative" />
+    </LinearLayout>
+
+    <ProgressBar
+        android:id="@+id/item_dl_progress"
+        style="@style/Widget.AppCompat.ProgressBar.Horizontal"
+        android:layout_width="match_parent"
+        android:layout_height="3dp"
+        android:max="100"
+        android:progressTint="@color/colorAccent" />
+
+    <TextView
+        android:id="@+id/item_dl_percent"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:singleLine="true"
+        android:textSize="10sp"
+        android:textColor="@color/colorLightWhite" />
+
+</LinearLayout>

@@ -45,11 +45,16 @@
        ★ 保留项：头像两个 ImageView（face + hat）尺寸/位置必须完全一致 ——
          `Avatar.setAvatar` 是按 `imageView.getWidth()` 缩放后叠加的，差一点帽子就歪。
        ★ 保留项：所有资源 id 一律不变（Java 侧 `findViewById` 全部依赖它们）。 -->
-<androidx.constraintlayout.widget.ConstraintLayout
+<FrameLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:id="@+id/new_right_panel"
+    android:id="@+id/new_right_root"
     android:layout_width="@dimen/qcl_right_panel_width"
+    android:layout_height="match_parent">
+
+<androidx.constraintlayout.widget.ConstraintLayout
+    android:id="@+id/new_right_panel"
+    android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:paddingBottom="16dp"
     android:paddingStart="10dp"
@@ -203,3 +208,12 @@
     </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <!-- ★ 1.7.3：下载面板容器（与账号/启动栏同区域互相覆盖）。Java 侧 inflate ui_download_panel.xml 进来。 -->
+    <FrameLayout
+        android:id="@+id/download_panel_host"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+</FrameLayout>

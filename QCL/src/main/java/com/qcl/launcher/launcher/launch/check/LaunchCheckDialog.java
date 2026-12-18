@@ -239,6 +239,14 @@ public class LaunchCheckDialog extends Dialog implements View.OnClickListener, H
 
             @Override // com.qcl.launcher.launcher.launch.check.CheckAccountTask.CheckAccountCallback
             public void onFinish(Exception exc, boolean z) {
+                // ★ 1.7.3：先看有没有异常。1.7.1 的离线账号门禁在 CheckAccountTask 里返回
+                //   new Exception(...) 但 finish 仍是 false ⇒ 原代码会掉进下面的「需重新登录」
+                //   分支，对离线账号（loginServer 为空）调 getServerFromUrl(...) 得到 null，
+                //   Objects.requireNonNull 直接抛 NPE → 启动器弹出的不是门禁说明而是崩溃页。
+                if (exc != null) {
+                    LaunchCheckDialog.this.throwException(exc);
+                    return;
+                }
                 if (!z) {
                     Context context = LaunchCheckDialog.this.getContext();
                     String str = LaunchCheckDialog.this.activity.publicGameSetting.account.email;

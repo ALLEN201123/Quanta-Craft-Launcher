@@ -66,6 +66,9 @@ Handler.Callback {
     /** ★ 1.2.3：全部下载成功后的回调（模组下载完要做 class 检测/注入） */
     private Runnable onComplete;
 
+    /** ★ 1.7.3：本次 exit() 是不是「下载成功收尾」（成功后保留面板的「完成」条目，等玩家 ✕ 收起）。 */
+    private boolean exitingOnSuccess = false;
+
     /** ★ 2026-10-09：玩家点过「取消」——用于抑制失败弹窗（取消不是"下载失败"）。 */
     private boolean isCancelledByUser = false;
 
@@ -81,6 +84,15 @@ Handler.Callback {
         this.setContentView(R.layout.dialog_download);
         this.setCancelable(false);
         this.init();
+    }
+
+    /**
+     * ★ 1.7.3：**不再弹模态下载窗口** —— 照 FCL，进度显示在右侧栏的下载面板（{@code DownloadSlidePanel}）。
+     * 构造里 {@code init()} 已经启动任务；这里什么都不做。
+     */
+    @Override
+    public void show() {
+        // 不调 super.show()：改为右侧下载面板显示进度（FCL 式）
     }
 
     private void init() {
@@ -144,6 +156,7 @@ Handler.Callback {
                         e.printStackTrace();
                         DownloadDialog.this.throwException(e);
                     } else {
+                        DownloadDialog.this.exitingOnSuccess = true;
                         DownloadDialog.this.exit();
                         if (DownloadDialog.this.alert) {
                             Toast.makeText((Context)DownloadDialog.this.getContext(), (CharSequence)DownloadDialog.this.getContext().getString(R.string.dialog_download_success), (int)0).show();
@@ -160,6 +173,17 @@ Handler.Callback {
             }
         });
         this.downloadTask.setMaxTask(maxDownloadTask);
+        // ★ 1.7.3：右侧下载面板的 ✕ = 取消本次下载（等价于原对话框的「取消」）
+        try {
+            com.qcl.launcher.launcher.download.DownloadCenter.get().setCancelHook(new Runnable() {
+                @Override
+                public void run() {
+                    DownloadDialog.this.isCancelledByUser = true;
+                    DownloadDialog.this.exit();
+                }
+            });
+        } catch (Throwable ignored) {
+        }
         this.downloadTask.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR, new ArrayList[]{this.list});
     }
 
@@ -180,6 +204,18 @@ Handler.Callback {
             this.downloadTask.requestCancel();
         }
         this.netSpeedTimer.stopSpeedTimer();
+        // ★ 1.7.3：下载结束 → 成功则保留「完成」条目等玩家 ✕ 收起；取消/失败则清空并恢复账号栏
+        try {
+            com.qcl.launcher.launcher.download.DownloadCenter center =
+                    com.qcl.launcher.launcher.download.DownloadCenter.get();
+            center.setCancelHook(null);
+            if (this.exitingOnSuccess) {
+                center.completeAll("下载完成");
+            } else {
+                center.clearAll();
+            }
+        } catch (Throwable ignored) {
+        }
         this.dismiss();
     }
 

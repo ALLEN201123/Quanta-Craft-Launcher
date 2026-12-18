@@ -11,8 +11,11 @@ import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.qcl.launcher.R;
+import com.qcl.launcher.launcher.download.DownloadCenter;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
 
 @SuppressWarnings("ALL")
 public class DownloadTaskListAdapter extends RecyclerView.Adapter<DownloadTaskListAdapter.ViewHolder> {
@@ -21,6 +24,9 @@ public class DownloadTaskListAdapter extends RecyclerView.Adapter<DownloadTaskLi
     private final ArrayList<DownloadTaskListBean> list;
 
     private boolean checkMod = false;
+
+    /** ★ 1.7.3：每个 bean 在全局 DownloadCenter 里的任务 id（右侧下载面板显示用）。 */
+    private final Map<DownloadTaskListBean, Long> centerIds = new HashMap<>();
 
     public DownloadTaskListAdapter(Context context) {
         this.context = context;
@@ -62,6 +68,12 @@ public class DownloadTaskListAdapter extends RecyclerView.Adapter<DownloadTaskLi
     public void addDownloadTask(DownloadTaskListBean bean) {
         list.add(bean);
         this.notifyItemInserted(list.size() - 1);
+        // ★ 1.7.3：镜像到全局下载中心（右侧下载面板显示）
+        try {
+            long cid = DownloadCenter.get().begin(bean.name == null ? "" : bean.name);
+            centerIds.put(bean, cid);
+        } catch (Throwable ignored) {
+        }
     }
 
     public void onProgress(DownloadTaskListBean bean) {
@@ -69,6 +81,13 @@ public class DownloadTaskListAdapter extends RecyclerView.Adapter<DownloadTaskLi
             if ((list.get(i).url.equals(bean.url) && !bean.url.equals("")) || (list.get(i).name.equals(bean.name) && bean.url.equals(""))) {
                 list.set(i, bean);
                 this.notifyItemChanged(i);
+                try {
+                    Long cid = centerIds.get(list.get(i));
+                    if (cid != null) {
+                        DownloadCenter.get().progress(cid, list.get(i).progress, null);
+                    }
+                } catch (Throwable ignored) {
+                }
             }
         }
     }
@@ -76,9 +95,36 @@ public class DownloadTaskListAdapter extends RecyclerView.Adapter<DownloadTaskLi
     public void onComplete(DownloadTaskListBean bean) {
         for(int i = 0; i < list.size(); ++i) {
             if ((list.get(i).url.equals(bean.url) && !bean.url.equals("")) || (list.get(i).name.equals(bean.name) && bean.url.equals(""))) {
+                try {
+                    Long cid = centerIds.remove(list.get(i));
+                    if (cid != null) {
+                        DownloadCenter.get().complete(cid);
+                    }
+                } catch (Throwable ignored) {
+                }
                 list.remove(i);
                 this.notifyItemRemoved(i);
             }
+        }
+    }
+
+    /** ★ 1.7.3：下载对话框被关掉/取消时，把还挂在下载中心里的任务清掉。 */
+    public void clearFromCenter() {
+        try {
+            for (Long cid : centerIds.values()) {
+                DownloadCenter.get().finish(cid);
+            }
+            centerIds.clear();
+            for (DownloadTaskListBean b : list) {
+                Long cid = centerIds.get(b);
+                if (cid != null) DownloadCenter.get().finish(cid);
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            // 兜底：把中心里已完成的条目也收掉
+            DownloadCenter.get().clearAll();
+        } catch (Throwable ignored) {
         }
     }
 

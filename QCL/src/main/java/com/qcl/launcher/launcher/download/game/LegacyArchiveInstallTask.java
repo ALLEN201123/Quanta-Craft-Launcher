@@ -259,7 +259,17 @@ public class LegacyArchiveInstallTask extends AsyncTask<VersionManifest.Version,
                         com.qcl.launcher.launcher.uis.universal.setting.right.launcher.DownloadSettingUI.getLegacyLang(activity));
             }
             if (!isCancelled()) {
-                callback.onFinish(id);
+                // ★★★ 1.7.3 修「归档版下载完不弹安装成功框」：
+                //   这里原来**直接**在 doInBackground 线程里 callback.onFinish(id) →
+                //   上层 GameInstallDialog.showInstallSuccess() 里 new AlertDialog.Builder(context).show()
+                //   在非 UI 线程抛「Can't create handler inside thread that has not called Looper.prepare()」
+                //   被吞掉 → 玩家永远看不到「安装成功」。
+                //   普通版 MinecraftInstallTask 是在 onPostExecute（主线程）回调的，所以一直没事。
+                //   ⇒ 改成 runOnUiThread 回调（回调里会 dismiss 当前对话框、再弹成功框）。
+                final String doneId = id;
+                activity.runOnUiThread(() -> {
+                    if (!isCancelled()) callback.onFinish(doneId);
+                });
             }
             return null;
         } catch (Exception e) {

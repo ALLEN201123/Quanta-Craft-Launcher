@@ -11,6 +11,7 @@ import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.AdapterView;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -49,10 +50,18 @@ import org.json.JSONObject;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import com.qcl.launcher.launcher.download.DownloadCenter;
 
 public class MainUI extends BaseUI implements View.OnClickListener, AdapterView.OnItemSelectedListener {
 
     public LinearLayout mainUI;
+
+    /** ★ 1.7.3：右侧栏下载面板（与账号/启动栏同区域覆盖）。 */
+    private DownloadSlidePanel downloadSlidePanel;
+    /** 用户手动收起过下载面板（没任务时或被叉掉后） */
+    private boolean downloadPanelUserClosed = false;
+    /** 上一次通知时任务列表是否为空（用于识别「新一轮下载开始」） */
+    private boolean wasEmptyBeforeTasks = true;
 
     private LinearLayout startAccountUI;
     private LinearLayout startGameManagerUI;
@@ -471,6 +480,65 @@ private void applyCachedVersionName() {
                     });
             return true;
         });
+
+        // ★ 1.7.3：右侧栏下载面板（照 FCL）。挂到 new_right_root（ui_main_new_right.xml 的根 FrameLayout）里。
+        //   有下载任务时覆盖账号/版本/启动栏；全部结束后收起，恢复账号栏；用户叉掉也恢复。
+        setupDownloadPanel();
+    }
+
+    /** ★ 1.7.3：初始化右侧下载面板，并监听 DownloadCenter 的任务变化。 */
+    private void setupDownloadPanel() {
+        try {
+            if (downloadSlidePanel != null) return;
+            View host = activity.findViewById(R.id.download_panel_host);
+            if (host instanceof ViewGroup) {
+                downloadSlidePanel = new DownloadSlidePanel(activity, (ViewGroup) host);
+                ((ViewGroup) host).addView(downloadSlidePanel.getView());
+                downloadSlidePanel.setOnCloseListener(new DownloadSlidePanel.OnCloseListener() {
+                    @Override
+                    public void onClose() {
+                        downloadPanelUserClosed = true;
+                        updateDownloadPanelVisibility();
+                    }
+                });
+                downloadSlidePanel.attach();
+                DownloadCenter.get().addListener(new DownloadCenter.Listener() {
+                    @Override
+                    public void onDownloadTasksChanged(java.util.List<DownloadCenter.Task> tasks) {
+                        if (tasks == null || tasks.isEmpty()) downloadPanelUserClosed = false;
+                        else if (wasEmptyBeforeTasks) {
+                            // 新一轮下载从 0 开始 → 重新展开面板（之前手动关过的状态失效）
+                            downloadPanelUserClosed = false;
+                        }
+                        wasEmptyBeforeTasks = (tasks == null || tasks.isEmpty());
+                        updateDownloadPanelVisibility();
+                    }
+                });
+                wasEmptyBeforeTasks = true;
+            }
+        } catch (Throwable t) {
+            t.printStackTrace();
+        }
+    }
+
+    /** ★ 1.7.3：按「是否有进行中的下载任务 + 用户是否手动收起」决定显示下载面板还是账号栏。 */
+    private void updateDownloadPanelVisibility() {
+        try {
+            if (downloadSlidePanel == null) return;
+            View accountPanel = activity.findViewById(R.id.new_right_panel);
+            View downloadHost = activity.findViewById(R.id.download_panel_host);
+            // ★ 1.7.3：面板显示的条件（照 FCL 的语义）：
+            //   · 有「进行中的任务」→ 显示；
+            //   · 只有「已完成但还没被收起的任务」时：如果玩家已经点过 ✕（downloadPanelUserClosed）
+            //     或成功框已关掉 → 不显示（恢复账号栏）；没点过 ✕ 时仍显示「完成」态，等玩家点 ✕。
+            boolean hasActive = DownloadCenter.get().hasActive();
+            boolean hasAny = !DownloadCenter.get().isEmpty();
+            boolean showDownload = !downloadPanelUserClosed && (hasActive || hasAny);
+            if (downloadHost != null) downloadHost.setVisibility(showDownload ? View.VISIBLE : View.GONE);
+            if (accountPanel != null) accountPanel.setVisibility(showDownload ? View.GONE : View.VISIBLE);
+            downloadSlidePanel.setVisible(showDownload);
+        } catch (Throwable ignored) {
+        }
     }
 
     private AuthlibInjectorServer getServerFromUrl(String url){
@@ -487,6 +555,17 @@ private void applyCachedVersionName() {
     @Override
     public void onStart() {
         super.onStart();
+        // ★ 1.7.3：回到主界面：有进行中的下载 → 显示下载面板；
+        //   已无进行中的任务（都结束了）→ 清掉「完成态」残留，恢复账号/版本/启动栏
+        try {
+            DownloadCenter center = DownloadCenter.get();
+            if (!center.hasActive()) {
+                center.clearAll();
+                downloadPanelUserClosed = false;
+            }
+        } catch (Throwable ignored) {
+        }
+        updateDownloadPanelVisibility();
         // ★ 1.3.7：回到主界面恢复 3D 人物（受「主界面显示账号人物」开关控制，默认开）
         boolean showModelCfg = true;
         try {

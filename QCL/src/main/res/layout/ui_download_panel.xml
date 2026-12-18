@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ★ 1.7.3：右侧栏下载面板（照 FCL 的 view_download_panel.xml）。
+     和账号/启动那一栏**同宽同高**，下载进行时盖在它上面；全部结束后收起，
+     回到账号 + 版本 + 启动按钮。
+     结构：标题(下载管理) + 速度 + 关闭(✕) / 任务列表，每行：标题 / 进度条 / 百分比 / 取消(✕) -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/download_panel_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@color/qcl_panel_gray"
+    android:paddingStart="10dp"
+    android:paddingEnd="10dp"
+    android:paddingTop="8dp"
+    android:paddingBottom="8dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <TextView
+            android:id="@+id/download_panel_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:text="@string/download_manager_title"
+            android:textColor="@color/colorPureBlack"
+            android:textSize="@dimen/text_size_middle"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/download_panel_speed"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:singleLine="true"
+            android:textColor="@color/colorLightWhite"
+            android:textSize="11sp" />
+
+        <ImageButton
+            android:id="@+id/download_panel_close"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:layout_marginStart="6dp"
+            android:background="@drawable/ic_baseline_close_black"
+            android:padding="4dp"
+            android:contentDescription="@string/dialog_positive" />
+    </LinearLayout>
+
+    <ListView
+        android:id="@+id/download_panel_list"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginTop="6dp"
+        android:divider="@null"
+        android:dividerHeight="0dp"
+        android:scrollbars="none" />
+
+</LinearLayout>

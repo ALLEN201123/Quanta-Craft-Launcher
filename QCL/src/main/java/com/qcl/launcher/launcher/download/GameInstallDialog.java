@@ -94,6 +94,10 @@ Handler.Callback {
      */
     public boolean installModLoader;
     public boolean installBabric;
+    /** ★ 1.7.3：本次 exit() 是「安装成功收尾」还是「取消/失败」。
+     *  成功收尾时右侧面板保留并显示「完成」，等玩家点 ✕ 或回到主页再收起；
+     *  取消/失败时立即清空面板、恢复账号栏。 */
+    private boolean exitingOnSuccess = false;
     /** ★ 1.4.2：勾选的 NeoForge 版本（null = 不装）。装法同 ModLoader —— 链末单独跑。 */
     public com.qcl.launcher.launcher.download.neoforge.NeoForgeVersion neoForgeVersion;
 
@@ -159,19 +163,19 @@ Handler.Callback {
     }
 
     /**
-     * ★★★★★ 2026-10-11 新增（用户实测「取消按钮在手机上根本找不到，只有电脑上能看到」）：
-     * 显示后把对话框尺寸**压进屏幕内**。
-     *
-     * <p>真凶：{@code dialog_install_game.xml} 根布局写死 {@code 500dp} 宽，
-     * 而手机横屏可用宽度常常不足 500dp（屏幕宽 − 系统栏 − 对话框边距）
-     * ⇒ 对话框比屏幕还宽 ⇒ **底部的「取消」按钮被挤出可见区域**。
-     * 电脑屏幕大所以能看见 —— 这正是用户描述的现象。
-     *
-     * <p>{@link com.qcl.launcher.utils.ui.DialogFit} 会按屏幕比例把宽高压回来，
-     * 不改任何布局文件（风险最低）。
+     * ★ 1.7.3：**不再弹模态下载窗口** —— 照 FCL，下载进度统一显示在右侧栏的下载面板
+     * （{@code DownloadSlidePanel}，监听 {@code DownloadCenter}）。
+     * 构造里 {@code init()} 已经把任务启动起来了，这里什么都不用做；
+     * 成功/失败提示仍由 {@code showInstallSuccess()} / {@code throwException()} 弹。
+     * 旧实现（super.show() + DialogFit）保留在 {@link #showLegacyDialog()} 仅供回退。
      */
     @Override
     public void show() {
+        // 不调 super.show()：改为右侧下载面板显示进度（FCL 式）
+    }
+
+    /** 旧版模态窗口（尺寸压缩）—— 需要回退时把 show() 改回调用本方法。 */
+    private void showLegacyDialog() {
         super.show();
         try {
             com.qcl.launcher.utils.ui.DialogFit.fit(this);
@@ -196,6 +200,16 @@ Handler.Callback {
         Handler handler = new Handler((Handler.Callback)this);
         this.netSpeedTimer = new NetSpeedTimer(this.context, new NetSpeed(), handler).setDelayTime(0L).setPeriodTime(1000L);
         this.netSpeedTimer.startSpeedTimer();
+        // ★ 1.7.3：右侧下载面板的 ✕ = 取消本次安装（等价于原来对话框的「取消」按钮）
+        try {
+            com.qcl.launcher.launcher.download.DownloadCenter.get().setCancelHook(new Runnable() {
+                @Override
+                public void run() {
+                    GameInstallDialog.this.exit();
+                }
+            });
+        } catch (Throwable ignored) {
+        }
         this.startDownloadTasks();
     }
 
@@ -683,6 +697,13 @@ Handler.Callback {
 
     /** 安装成功提示（原 installJson 的收尾部分） */
     private void showInstallSuccess() {
+        // ★ 1.7.3：装完立即刷新版本列表（不等玩家点「安装成功」框的按钮）。
+        //   用户实测「装完不会自动刷新版本列表，要玩家手动点刷新才出现」——
+        //   原来只有按钮回调里才 refreshVersionList()，框没点 / 点慢就看不到新版本。
+        try {
+            new Thread(() -> this.activity.uiManager.versionListUI.refreshVersionList()).start();
+        } catch (Throwable ignored) {
+        }
         AlertDialog.Builder builder = new AlertDialog.Builder(this.context);
         builder.setTitle((CharSequence)this.context.getString(R.string.dialog_install_success_title));
         builder.setMessage((CharSequence)this.context.getString(R.string.dialog_install_success_text));
@@ -690,7 +711,10 @@ Handler.Callback {
         builder.setPositiveButton((CharSequence)this.context.getString(R.string.dialog_install_success_positive), (dialogInterface, i) -> {
             this.activity.backToLastUI();
             new Thread(() -> this.activity.uiManager.versionListUI.refreshVersionList()).start();
+            // ★ 1.7.3：玩家点掉成功框 → 收起已完成状态的下载面板（回到账号/版本/启动栏）
+            com.qcl.launcher.launcher.download.DownloadCenter.get().clearAll();
         });
+        this.exitingOnSuccess = true;
         this.exit();
         builder.create().show();
     }
@@ -821,6 +845,19 @@ Handler.Callback {
             this.optifineInstallTask.cancelBuild();
         }
         this.netSpeedTimer.stopSpeedTimer();
+        // ★ 1.7.3：安装流程结束 → 右侧面板：成功则保留「完成」条目（等玩家点 ✕ / 点成功框），
+        //   取消/失败则清空并恢复账号栏。
+        try {
+            com.qcl.launcher.launcher.download.DownloadCenter center =
+                    com.qcl.launcher.launcher.download.DownloadCenter.get();
+            center.setCancelHook(null);
+            if (this.exitingOnSuccess) {
+                center.completeAll("安装成功");
+            } else {
+                center.clearAll();
+            }
+        } catch (Throwable ignored) {
+        }
         this.dismiss();
     }
 

@@ -1,6 +1,43 @@
 {
   "announcements": [
     {
+      "id": 123,
+      "significant": true,
+      "outdated": false,
+      "minVersion": 0,
+      "maxVersion": 2147483647,
+      "specificLang": [],
+      "title": [
+        {
+          "lang": "zh_CN",
+          "text": "QCL 1.7.3：下载面板改成 FCL 样式 + 归档版装完不弹窗 / 版本列表颜色随机出错修复"
+        },
+        {
+          "lang": "zh_TW",
+          "text": "QCL 1.7.3：下載面板改成 FCL 樣式 + 歸檔版安裝完不跳窗 / 版本清單顏色隨機出錯修復"
+        },
+        {
+          "lang": "en_US",
+          "text": "QCL 1.7.3: FCL-style download panel + archive install-success dialog + list colour mismatch fixes"
+        }
+      ],
+      "date": "2026-12-19",
+      "content": [
+        {
+          "lang": "zh_CN",
+          "text": "【1.7.3】\n\n1) 下载改成 FCL 的同款显示：不再弹出模态下载框，下载进度改在右侧栏的「下载管理」面板里显示（标题 / 进度条 / 百分比 / 取消）。下载进行时它会盖住右侧的账号、版本与「启动游戏」按钮；完成后显示「完成」，玩家点 ✕ 或回到主页才恢复原来的账号/版本/启动按钮。\n\n2）修了归档版（如 1.0.0-rc2-1633）装完不弹「安装成功」的问题：完成回调原来跑在后台线程，弹窗在非 UI 线程被吞掉。\n\n3）修了装完不自动刷新版本列表：装好就立刻刷新，不必手动点刷新，新版本会直接出现在列表里。\n\n4）修了列表里偶尔冒出一个颜色与其它条目不同的行（版本列表、下载列表等所有用主题色染色的列表）：之前只在启动那一刻染一次，滚动时新 inflate / 复用的行没被染过 → 现在新挂上来的行会按同一套规则自动补染。\n\n5）修了离线账号点「启动游戏」直接弹崩溃页（1.7.1 门禁的 NPE）：现在正常提示「请先登录微软正版账号」。"
+        },
+        {
+          "lang": "zh_TW",
+          "text": "【1.7.3】\n\n1) 下載改成 FCL 的同款顯示：不再彈出模態下載框，下載進度改在右側欄的「下載管理」面板顯示（標題 / 進度條 / 百分比 / 取消）。下載進行時會蓋住右側帳號、版本與「啟動遊戲」按鈕；完成後顯示「完成」，玩家按 ✕ 或回到主頁才恢復。\n\n2) 修復歸檔版（如 1.0.0-rc2-1633）安裝完成後不彈「安裝成功」的問題：完成回呼原本跑在背景執行緒，彈窗在非 UI 執行緒被吞掉。\n\n3) 修復安裝完成後不自動重新整理版本清單的問題：安裝完成即重新整理，不必手動按重新整理。\n\n4) 修復清單中偶爾出現顏色與其他條目不同的列（版本清單、下載清單等所有使用主題色染色的清單）：之前只在啟動那一刻染一次，捲動時新建 / 複用的列沒有被染色 → 現在新加入的列會自動補染。\n\n5) 修復離線帳號點「啟動遊戲」直接彈出崩潰頁（1.7.1 門禁的 NPE）：現在正常提示「請先登入微軟正版帳號」。"
+        },
+        {
+          "lang": "en_US",
+          "text": "【1.7.3】\n\n1) Download UI now matches FCL: the modal download dialog is gone. Progress is shown in the right-side Download Manager panel (title / progress bar / percentage / cancel). While downloading it covers the account, version and Play button; when done it shows 'done' and only restores the normal right panel after the user closes it or returns to the home screen.\n\n2) Fixed archive builds (e.g. 1.0.0-rc2-1633) not showing the install-success dialog: the completion callback was fired on a background thread and the dialog was lost.\n\n3) Fixed the version list not auto-refreshing after an install: it now refreshes immediately.\n\n4) Fixed rows occasionally rendering with a colour different from the rest in lists (version list, downloads, etc). Tinting previously ran only once at startup, so rows created later while scrolling were never tinted. Newly attached rows are now tinted automatically with the same rules.\n\n5) Fixed a crash page shown when an offline account pressed Play (NPE in the 1.7.1 gate): it now shows the proper 'please sign in with a Microsoft account first' prompt."
+        }
+      ]
+    },
+    {
       "id": 122,
       "significant": true,
       "outdated": false,

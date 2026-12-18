@@ -1424,4 +1424,5 @@
     <string name="drawer_menu_panel_opacity">面板不透明度</string>
     <string name="drawer_menu_panel_corner">面板圆角</string>
     <string name="server_ui_tunnel">内网穿透</string>
+    <string name="download_manager_title">下载管理</string>
 </resources>
