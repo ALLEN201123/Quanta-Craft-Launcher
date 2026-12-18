@@ -1,6 +1,43 @@
 {
   "announcements": [
     {
+      "id": 122,
+      "significant": true,
+      "outdated": false,
+      "minVersion": 0,
+      "maxVersion": 2147483647,
+      "specificLang": [],
+      "title": [
+        {
+          "lang": "zh_CN",
+          "text": "QCL 1.7.2：远古版本的色块 / 天空三角乱色修好了"
+        },
+        {
+          "lang": "zh_TW",
+          "text": "QCL 1.7.2：遠古版本的色塊／天空三角亂色修好了"
+        },
+        {
+          "lang": "en_US",
+          "text": "QCL 1.7.2: early-version colour blocks and sky-triangle corruption fixed"
+        }
+      ],
+      "date": "2026-12-18",
+      "content": [
+        {
+          "lang": "zh_CN",
+          "text": "【1.7.2：远古版本的色块 / 天空三角乱色修好了】\n\n根因不在 QCL 自己，而在内置的 gl4es 渲染器：它的 glInterleavedArrays 里，GL_C3F_V3F 的顶点数被写成了 4（应为 3）。这一个数字让 stride 与偏移各错了 4 字节 -> 逐顶点错位 -> 垃圾颜色 + 巨型三角。\n\n这个版重新编译了内置的 4 个 ABI 的 libgl4es_114.so（v1.1.6 源码），只改了上面那一行，其余行为原样保留。\n\n受影响的是用 GL_C3F_V3F 的那一段版本：[c0.0.13a, in-20100124-2310]。in-20100125 起游戏改用 C4UB，本来就没受影响。\n\n注：阴影三角另有一个来源（游戏自身预三角化的数据问题），本版不改它的语义。"
+        },
+        {
+          "lang": "zh_TW",
+          "text": "【1.7.2：遠古版本的色塊／天空三角亂色修好了】\n\n根因不在 QCL 自己，而在內建的 gl4es 渲染器：它的 glInterleavedArrays 裡，GL_C3F_V3F 的頂點數被寫成了 4（應為 3）。這一個數字讓 stride 與偏移各錯了 4 個位元組 -> 逐頂點錯位 -> 垃圾顏色 + 巨型三角。\n\n這個版重新編譯了內建的 4 個 ABI 的 libgl4es_114.so（v1.1.6 原始碼），只改了上面那一行，其餘行為原樣保留。\n\n受影響的是用 GL_C3F_V3F 的那一段版本：[c0.0.13a, in-20100124-2310]。in-20100125 起遊戲改用 C4UB，本來就沒受影響。\n\n註：陰影三角另有個來源（遊戲自身預三角化的資料問題），本版不改它的語意。"
+        },
+        {
+          "lang": "en_US",
+          "text": "[1.7.2: early-version colour blocks and sky-triangle corruption fixed]\n\nThe root cause is not QCL itself but the bundled gl4es renderer: in its glInterleavedArrays, the vertex count for GL_C3F_V3F was written as 4 instead of 3. That one number made stride and offsets wrong by 4 bytes each -> per-vertex misalignment -> garbage colours + giant triangles.\n\nThis release rebuilds the bundled libgl4es_114.so for all 4 ABIs (from the v1.1.6 source), changing only that one line; everything else is left as-is.\n\nAffected are the versions that use GL_C3F_V3F: [c0.0.13a, in-20100124-2310]. From in-20100125 the game switched to C4UB, so those were never affected.\n\nNote: the shadow-triangle artefact has a separate source (a game-side pre-tessellation data issue); this release does not change its semantics."
+        }
+      ]
+    },
+    {
       "id": 121,
       "significant": true,
       "outdated": false,
