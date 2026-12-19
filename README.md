@@ -4,7 +4,7 @@
 
 # QCL · Quanta Craft Launcher
 
-> **目前手机启动器唯一支持下载所有考古社区已归档远古版本的；也是唯一给「全远古版本」做好中文的启动器。**
+> **支持下载所有考古社区已归档远古版本，并支持到最新的 26.x。**
 
 **Quanta Craft Launcher (QCL, 量子方块启动器)** is an Android launcher for Minecraft: Java Edition.
 Since 1.1.1 the launch / render / input / Java-runtime pipeline is **self-built**, with
@@ -14,7 +14,7 @@ Maintainer: **Rod123456** (bilibili UID 550905358).
 
 **English summary:** QCL focuses on *ancient* Minecraft versions (pre-classic / classic / indev / infdev /
 alpha / beta / RC) — **the only Android launcher that currently supports downloading every *archived* ancient
-version** (258 archived builds; builds the community never archived are not downloadable) — and the only one that ships Chinese patches for **all** ancient versions. Each archived build
+version** (258 archived builds; builds the community never archived are not downloadable). Each archived build
 is installed with its dependencies and assets fetched automatically. It also supports modern
 versions up to 26.x (Java 25). Pojav launch backend with native SDL3 windowing,
 automatic 32/64-bit runtime detection, dynamic memory clamping, a launch-log overlay, a crash screen, and
@@ -32,7 +32,7 @@ multiplayer powered by Terracotta (China mainland only). Licensed under **GNU GP
 > **1.1.0 及更早版本基于 [HMCL-PE](https://github.com/Tungs-HMCL/HMCL-PE)**（Tungs），其代码核心已在 1.1.1 中移除。
 > 作者：**Rod123456**（bilibili UID 550905358）—— 喜欢研究 Minecraft 1.0 以前的所有远古版本，视频也主要围绕这些老版本。
 >
-> **目前手机启动器唯一支持下载所有考古社区已归档远古版本的；也是唯一给「全远古版本」做好中文的启动器。**
+> **支持下载所有考古社区已归档远古版本，并支持到最新的 26.x。**
 
 ---
 
@@ -78,15 +78,6 @@ QCL 自己写的是**窗口 / Surface / EGL 上下文 / 输入桥 / 帧节奏**�
   `glInterleavedArrays` 把 `GL_C3F_V3F` 的顶点数写成了 4（应为 3），导致 stride 与偏移算错 4 字节
   （详见下文「当前进展（1.7.2）」）。自研渲染器仍然会把这个颜色链路做对，作为长期路线。
   QCL 重新编译了内置的 gl4es 渲染器并修掉了这个 typo。
-
-### 当前进展（1.7.2）
-
-- **远古版本（Classic 等）的色块 / 天空三角乱色修好了。**
-  根因在上游 gl4es 的 `glInterleavedArrays`：`GL_C3F_V3F` 的顶点数被写成 `4`（应为 `3`），
-  导致 stride 与偏移各错 4 字节 → 逐顶点错位 → 垃圾颜色 + 巨型三角。
-  本版重编了内置的 4 个 ABI 的 `libgl4es_114.so`（v1.1.6 源码），只改这一行。
-- 受影响的只有 `[c0.0.13a, in-20100124-2310]` 这段用 `GL_C3F_V3F` 的版本；
-  `in-20100125` 起游戏改用 `C4UB`，本来就不受影响。
 
 ### 当前进展（1.7.4）—— 微软 AppID 审核合规整改 / Microsoft AppID compliance update
 
@@ -152,6 +143,30 @@ to online mode); the Chinese-patch jars that modified Minecraft class files have
 才能使用离线档案、不提供替代认证服务、开服默认开启正版验证）；移除修改 Minecraft class
 文件的中文补丁 jar；保留 1.7.2 的色块修复与 1.7.3 的下载面板 / 版本列表修复。
 
+### 当前进展（1.7.3）
+
+- **下载进度改成 FCL 同款「下载管理」面板**：不再弹出模态下载对话框（`GameInstallDialog` /
+  `DownloadDialog` 不再 `super.show()`），下载进度显示在右侧栏「下载管理」面板里，
+  每条任务带标题 / 3dp 进度条 / 百分比 / 取消 ✕，下载进行中盖住右侧的账号 / 版本 / 启动按钮。
+- **归档版（远古版）装完不弹「安装成功」**：根因是 `LegacyArchiveInstallTask` 在后台线程
+  直接回调 `callback.onFinish(id)`，`showInstallSuccess()` 在非 UI 线程创建 `AlertDialog` 被吞；
+  改为 `activity.runOnUiThread(...)` 回调。
+- **装完不自动刷新版本列表**：`showInstallSuccess()` 里立即起线程 `refreshVersionList()`，
+  不再等玩家点「安装成功」框的按钮。
+- **列表条目染色不一致**：新增 `ThemeTintWatcher`，给遍历到的每个 `ViewGroup` 挂
+  `OnHierarchyChangeListener`，之后新加进来 / 复用的行一挂上就按同一主题色补染。
+- **离线账号点「启动游戏」弹崩溃页（1.7.1 门禁的 NPE）**：`LaunchCheckDialog.onFinish`
+  先判 `exc != null` → `throwException(exc)`，不再掉进重新登录分支触发 `Objects.requireNonNull` NPE。
+
+### 当前进展（1.7.2）
+
+- **远古版本（Classic 等）的色块 / 天空三角乱色修好了。**
+  根因在上游 gl4es 的 `glInterleavedArrays`：`GL_C3F_V3F` 的顶点数被写成 `4`（应为 `3`），
+  导致 stride 与偏移各错 4 字节 → 逐顶点错位 → 垃圾颜色 + 巨型三角。
+  本版重编了内置的 4 个 ABI 的 `libgl4es_114.so`（v1.1.6 源码），只改这一行。
+- 受影响的只有 `[c0.0.13a, in-20100124-2310]` 这段用 `GL_C3F_V3F` 的版本；
+  `in-20100125` 起游戏改用 `C4UB`，本来就不受影响。
+
 ### 当前进展（1.7.0）
 
 - **11w49a / 11w50a / 12w01a 能启动了。** 这三版快照以前会长时间卡在
@@ -170,7 +185,7 @@ to online mode); the Chinese-patch jars that modified Minecraft class files have
   | 11w49a 之前的快照 | 不动（语言系统尚未改制） |
   | 11w49a ~ 1.11 之前 | 地区码转**大写**（`zh_CN`） |
   | 1.11 及以后（含 26.x） | 地区码转**小写**（`zh_cn`） |
-  | alpha / beta / indev / infdev / classic | 不动（靠中文补丁注入） |
+  | alpha / beta / indev / infdev / classic | 不动（语言系统尚未改制） |
 
   顺带根治一个长期隐患：`b1.10` 这类 beta 版本号以前会被正则误解析成
   正式版 `1.10`。现在远古版本一律不动，不再依赖「beta 恰好也要大写」这个巧合。
@@ -550,8 +565,6 @@ requestLayout()、最后做动画，首帧就是「6 行 + Show more」。
 - 安装时自动补齐 **jar / 版本 json / 依赖库 / 资源文件**，完成后提示安装成功
 - 启动前自动检查并补齐缺失文件（json 损坏也能用模板重建）
 - 远古版本（LWJGL2 时代）**补齐了 paulscode SoundSystem 音频链**，进游戏不再无声
-- **全远古版本中文**：**classic / indev / infdev / alpha / beta** 全系列都做了中文补丁（界面 + 中文字体），
-  是目前唯一做到这一点的安卓启动器（仅 6 个连 ESC 菜单都没有的最早原型版未翻译）
 - **安卓设备上唯一支持 ModLoader 和 Babric 的启动器**（1.2.3）：
   正式版老版本（1.2.5 ~ 1.6.2）和部分远古版本（Beta / Alpha）可以下载 ModLoader，
   b1.7.3 可以用 Babric —— 别的安卓启动器没有这两样
@@ -641,10 +654,10 @@ requestLayout()、最后做动画，首帧就是「6 行 + Show more」。
 | **视角偏移彻底修复（关菜单/关背包后视角猛偏、进游戏第一次滑动就大偏、鼠标状态反馈延迟 250 毫秒）** / **实验室：种子查询器补 26.x、数据包制作按目标版本自动取 pack_format 并修 1.21+ 目录名与新写法、物品配方查询改读游戏本体全量配方（121→1175 条）** / **版本列表按正式版·远古版分组排序** / NeoForge 安装页补 26.x | 1.4.3 |
 | **NeoForge 接入游戏安装页（下载→游戏、版本管理→自动安装）+ NeoForge 与其它加载器互斥** / **虚拟摇杆彻底重做（真模拟摇杆·360°·去蹲下）** / 架构包下载错误修复（此前所有设备都下全架构包） | 1.4.2 |
 | **indev/部分原型版本（in-/pc-）无法进入游戏修复** / **classic 全系与部分 indev 画面铺满全屏（applet 容器尺寸动态化）** / 版本设置页自动注入参数提示 | 1.4.0 |
-| **独立设置版本切换渲染器不生效** / 设置文件缺失启动闪退防护 / **Alpha F3 调试屏幕汉化** / Alpha 界面补漏（世界类型、空世界槽位「空」等 70+ 条） | 1.3.9 |
+| **独立设置版本切换渲染器不生效** / 设置文件缺失启动闪退防护 / Alpha 界面补漏（世界类型、空世界槽位「空」等 70+ 条） | 1.3.9 |
 | **infdev 全系列 27 版本 / indev 全系列 23 版本 / Classic 26 个有菜单版本 全中文**（无菜单的原型版 6 个不翻译）/ 修复 Sodium 崩溃与小地图闪烁 / 修复模组前置重复下载 / 修复 Classic 无法启动（launchwrapper 1.6） | 1.3.8 |
-| **Alpha 全系列（42 个版本）中文补丁** / Beta 补齐 b1.2_02-dev 与 b1.4-1507 / 切页面 3D 人物残留修复 / 新增「主界面显示账号人物」开关 / 默认背景改经典 | 1.3.7 |
-| Beta 全版本（b1.0~b1.9）中文补齐 / 4 个特殊版本（试玩版、b1.8-pre1、b1.9-pre）中文空白乱码修复 / 试玩版主菜单汉化 | 1.3.6 |
+| Beta 补齐 b1.2_02-dev 与 b1.4-1507 / 切页面 3D 人物残留修复 / 新增「主界面显示账号人物」开关 / 默认背景改经典 | 1.3.7 |
+| 4 个特殊版本（试玩版、b1.8-pre1、b1.9-pre）启动问题修复 | 1.3.6 |
 | 远古版本选项按钮「音乐: 关」等值部分乱码/重叠 | 1.3.5 |
 | 远古版本装了加载器后没声音（「不检查游戏文件」曾把音频一起跳过） | 1.2.5 |
 | 下载页「游戏版本」默认值不对、筛选没生效 / 模组详情页「加载版本列表失败」 | 1.2.5 |
