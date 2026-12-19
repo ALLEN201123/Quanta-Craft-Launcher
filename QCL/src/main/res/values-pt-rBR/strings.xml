@@ -51,7 +51,6 @@
     <string name="launch_check_dialog_exception_assets_failed">O download do arquivo de recurso falhou, verifique a rede e reinstale a versão</string>
     <string name="launch_check_dialog_exception_lib_failed">A versão atual não possui os arquivos necessários, verifique a rede e reinstale a versão</string>
     <string name="launch_check_dialog_exception_no_account">Adicione uma conta primeiro</string>
-    <string name="launch_check_dialog_exception_offline_needs_genuine">Faça login com uma conta Microsoft primeiro: contas offline só ficam disponíveis após o login de uma conta genuína do Minecraft</string>
     <string name="launch_check_dialog_exception_no_game">Não há jogo inicializável, você pode instalar o jogo clicando no botão de download na barra lateral esquerda</string>
     <string name="launch_failed_dialog_title">Falha na inicialização</string>
     <string name="launch_failed_dialog_positive">Confirmar</string>

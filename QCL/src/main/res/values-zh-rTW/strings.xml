@@ -56,7 +56,6 @@
     <string name="launch_check_dialog_exception_assets_failed">資源文件下載失敗，請檢查網絡並重新安裝該版本</string>
     <string name="launch_check_dialog_exception_lib_failed">當前版本缺少必要文件，請檢查網絡並重新安裝該版本</string>
     <string name="launch_check_dialog_exception_no_account">請先添加一個用戶</string>
-    <string name="launch_check_dialog_exception_offline_needs_genuine">請先登入微軟正版帳號：登入之後才能使用離線帳戶</string>
     <string name="launch_check_dialog_exception_no_game">沒有可啟動的遊戲，你可以點擊左側邊欄內的下載按鈕安裝遊戲</string>
     <string name="launch_failed_dialog_title">啟動失敗</string>
     <string name="launch_failed_dialog_positive">確定</string>

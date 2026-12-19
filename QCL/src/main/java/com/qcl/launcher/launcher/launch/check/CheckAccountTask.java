@@ -51,14 +51,6 @@ public class CheckAccountTask extends AsyncTask<Account,Integer,Exception> {
         Account account = accounts[0];
         switch (account.loginType) {
             case 1:
-                // ★ 1.7.1：正版账号门禁（对齐 MultiMC 做法）。
-                //   离线账号只有在「已存在一个登录成功的微软正版账号」时才允许启动；
-                //   否则拒绝 —— 离线账号不能成为未验证所有权用户的替代路径。
-                if (!com.qcl.launcher.auth.AccountGate.hasGenuineAccount(activity.uiManager.accountUI.accounts)) {
-                    return new Exception(activity.getString(R.string.launch_check_dialog_exception_offline_needs_genuine));
-                }
-                finish = true;
-                return null;
             case 2:
                 finish = true;
                 return null;

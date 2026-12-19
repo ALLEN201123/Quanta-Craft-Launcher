@@ -109,29 +109,6 @@ public class AccountUI extends BaseUI implements View.OnClickListener {
         AuthlibInjectorServerListAdapter authlibInjectorServerListAdapter = new AuthlibInjectorServerListAdapter(this.context, this.activity, this.serverList);
         this.serverListAdapter = authlibInjectorServerListAdapter;
         this.externalServerList.setAdapter((ListAdapter) authlibInjectorServerListAdapter);
-        applyGenuineGate();
-    }
-
-    /**
-     * ★ 1.7.1：正版账号门禁（对齐 MultiMC 做法）。
-     *
-     * <p>「离线模式」入口只有在账号列表里**已存在一个登录成功的微软正版账号**时才显示；
-     * 否则隐藏。这样离线账号不再是没有正版账号的用户的替代路径 —— 先登录正版，才解锁本地离线档案。
-     *
-     * <p>「添加认证服务器」（authlib-injector / 第三方外置登录）在 1.7.1 起**不再提供入口**：
-     * Minecraft 官方 AppID 审核明确不接受替代认证服务 / borrowed application ID 之类的绕过手段。
-     */
-    private void applyGenuineGate() {
-        boolean genuine = com.qcl.launcher.auth.AccountGate.hasGenuineAccount(this.accounts);
-        if (this.addOfflineAccount != null) {
-            this.addOfflineAccount.setVisibility(genuine ? View.VISIBLE : View.GONE);
-        }
-        if (this.addLoginServer != null) {
-            this.addLoginServer.setVisibility(View.GONE);
-        }
-        if (this.externalServerList != null) {
-            this.externalServerList.setVisibility(View.GONE);
-        }
     }
 
     @Override // android.view.View.OnClickListener

@@ -149,7 +149,6 @@
     <string name="launch_check_dialog_exception_assets_failed">The resource file download failed, please check the network and reinstall the version</string>
     <string name="launch_check_dialog_exception_lib_failed">The current version is missing necessary files, please check the network and reinstall the version</string>
     <string name="launch_check_dialog_exception_no_account">Please add an account first</string>
-    <string name="launch_check_dialog_exception_offline_needs_genuine">Sign in with a Microsoft account first: offline accounts are only available after a genuine Minecraft account has been signed in</string>
     <string name="launch_check_dialog_exception_no_game">There is no launchable game, you can install the game by clicking the download button in the left sidebar</string>
     <string name="launch_failed_dialog_title">Launch failed</string>
     <string name="launch_failed_dialog_positive">Confirm</string>

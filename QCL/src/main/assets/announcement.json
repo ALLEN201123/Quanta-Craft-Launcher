@@ -1,6 +1,43 @@
 {
   "announcements": [
     {
+      "id": 124,
+      "significant": true,
+      "outdated": false,
+      "minVersion": 0,
+      "maxVersion": 2147483647,
+      "specificLang": [],
+      "title": [
+        {
+          "lang": "zh_CN",
+          "text": "QCL 1.7.4：账号入口恢复（回退 1.7.1 的账号门禁）"
+        },
+        {
+          "lang": "zh_TW",
+          "text": "QCL 1.7.4：帳號入口恢復（回退 1.7.1 的帳號門禁）"
+        },
+        {
+          "lang": "en_US",
+          "text": "QCL 1.7.4: account entry restored (1.7.1 account gate reverted)"
+        }
+      ],
+      "date": "2026-12-19",
+      "content": [
+        {
+          "lang": "zh_CN",
+          "text": "【QCL 1.7.4】\n\n本版回退了 1.7.1 的账号门禁调整，恢复 1.7.0 时的账号行为：\n\n· 离线模式入口直接可见，无需先登录正版账号即可添加与启动离线账号；\n· 第三方外置登录（authlib-injector）入口恢复；\n· 开服默认恢复为离线验证（online-mode=false），与 1.7.0 一致；\n· 微软正版登录入口照常保留；\n· 微软 OAuth client_id 仍为构建期注入（不写死在源码里），构建值切回 HMCL PE / PojavLauncher 的公开 client_id。\n\n1.7.2 的远古版本色块修复与 1.7.3 的下载面板、版本列表修复都保留。"
+        },
+        {
+          "lang": "zh_TW",
+          "text": "【QCL 1.7.4】\n\n本版回退了 1.7.1 的帳號門禁調整，恢復 1.7.0 時的帳號行為：\n\n· 離線模式入口直接可見，無需先登入正版帳號即可新增與啟動離線帳號；\n· 第三方外置登入（authlib-injector）入口恢復；\n· 開服預設恢復為離線驗證（online-mode=false），與 1.7.0 一致；\n· 微軟正版登入入口照常保留；\n· 微軟 OAuth client_id 仍為建置期注入（不寫死在原始碼裡），建置值切回 HMCL PE / PojavLauncher 的公開 client_id。\n\n1.7.2 的遠古版本色塊修復與 1.7.3 的下載面板、版本清單修復都保留。"
+        },
+        {
+          "lang": "en_US",
+          "text": "[QCL 1.7.4]\n\nThis release reverts the 1.7.1 account gate and restores the 1.7.0 account behaviour:\n\n- The offline mode entry is visible again; offline accounts can be added and launched without signing in with a genuine account first;\n- The external login entry (authlib-injector) is restored;\n- Server creation defaults back to offline mode (online-mode=false), as in 1.7.0;\n- Microsoft account sign-in remains available;\n- The Microsoft OAuth client_id is still injected at build time (not hardcoded in source); the build value is switched back to the public HMCL PE / PojavLauncher client_id.\n\nThe 1.7.2 ancient-version colour fix and the 1.7.3 download panel / version list fixes are kept."
+        }
+      ]
+    },
+    {
       "id": 123,
       "significant": true,
       "outdated": false,
@@ -71,43 +108,6 @@
         {
           "lang": "en_US",
           "text": "[1.7.2: early-version colour blocks and sky-triangle corruption fixed]\n\nThe root cause is not QCL itself but the bundled gl4es renderer: in its glInterleavedArrays, the vertex count for GL_C3F_V3F was written as 4 instead of 3. That one number made stride and offsets wrong by 4 bytes each -> per-vertex misalignment -> garbage colours + giant triangles.\n\nThis release rebuilds the bundled libgl4es_114.so for all 4 ABIs (from the v1.1.6 source), changing only that one line; everything else is left as-is.\n\nAffected are the versions that use GL_C3F_V3F: [c0.0.13a, in-20100124-2310]. From in-20100125 the game switched to C4UB, so those were never affected.\n\nNote: the shadow-triangle artefact has a separate source (a game-side pre-tessellation data issue); this release does not change its semantics."
-        }
-      ]
-    },
-    {
-      "id": 121,
-      "significant": true,
-      "outdated": false,
-      "minVersion": 0,
-      "maxVersion": 2147483647,
-      "specificLang": [],
-      "title": [
-        {
-          "lang": "zh_CN",
-          "text": "QCL 1.7.1：先登录正版账号，才能使用离线账号"
-        },
-        {
-          "lang": "zh_TW",
-          "text": "QCL 1.7.1：先登入正版帳號，才能使用離線帳號"
-        },
-        {
-          "lang": "en_US",
-          "text": "QCL 1.7.1: sign in with a genuine account before using offline accounts"
-        }
-      ],
-      "date": "2026-12-17",
-      "content": [
-        {
-          "lang": "zh_CN",
-          "text": "【1.7.1：先登录正版账号，才能使用离线账号】\n\n这一版按 Minecraft 官方 AppID 审核的要求做了三件事。\n\n━━━ 一、先登录正版账号，才能使用离线账号（MultiMC 做法） ━━━\n\n· 启动器里还没登录过微软正版账号时：账号页只保留「微软账户」一个登录入口，\n  「离线模式」入口不出现。\n· 登录正版账号之后：离线账号作为正版用户可选的一种本地档案才会出现。\n· 启动时还会再检查一次：没有已登录的微软正版账号时，离线账号会被拦下并提示\n  「请先登录微软正版账号：登录之后才能使用离线账号」。\n\n━━━ 二、移除第三方外置登录入口 ━━━\n\n1.7.1 起不再提供「添加认证服务器」（authlib-injector）入口，\n启动器里只保留微软正版登录这一条路径。\n\n━━━ 三、开服默认开启正版验证 ━━━\n\n· 新建服务器时「正版验证」默认勾选（只允许正版账号进入）。\n· 新生成的 server.properties 默认 online-mode=true。\n· 之前在创建服务器时漏传了这个开关，本版一并修好。\n\n━━━ 四、client_id 改为构建期注入 ━━━\n\n源码里不再硬编码 client_id，改由构建时从本地配置注入。\n\n已装的离线账号不会自动解锁 —— 请先在账号页用微软账户登录一次正版账号。"
-        },
-        {
-          "lang": "zh_TW",
-          "text": "【1.7.1：先登入正版帳號，才能使用離線帳號】\n\n這一版依 Minecraft 官方 AppID 審核的要求做了三件事。\n\n━━━ 一、先登入正版帳號，才能使用離線帳號（MultiMC 做法） ━━━\n\n· 啟動器裡還沒登入過微軟正版帳號時：帳號頁只保留「微軟帳戶」一個登入入口，\n  「離線模式」入口不出現。\n· 登入正版帳號之後：離線帳號作為正版使用者可選的一種本機檔案才會出現。\n· 啟動時還會再檢查一次：沒有已登入的微軟正版帳號時，離線帳號會被攔下並提示\n  「請先登入微軟正版帳號：登入之後才能使用離線帳號」。\n\n━━━ 二、移除第三方外置登入入口 ━━━\n\n1.7.1 起不再提供「新增認證伺服器」（authlib-injector）入口，\n啟動器裡只保留微軟正版登入這一條路徑。\n\n━━━ 三、開服預設開啟正版驗證 ━━━\n\n· 新建伺服器時「正版驗證」預設勾選（只允許正版帳號進入）。\n· 新產生的 server.properties 預設 online-mode=true。\n· 之前在建立伺服器時漏傳了這個開關，本版一併修好。\n\n━━━ 四、client_id 改為建置期注入 ━━━\n\n原始碼裡不再硬編碼 client_id，改由建置時從本機設定注入。\n\n已安裝的離線帳號不會自動解鎖 —— 請先在帳號頁用微軟帳戶登入一次正版帳號。"
-        },
-        {
-          "lang": "en_US",
-          "text": "[1.7.1: sign in with a genuine account before using offline accounts]\n\nThis release addresses the requirements from the Minecraft AppID review.\n\n1. Sign in with a genuine account before using offline accounts (MultiMC style)\n\n- Before any Microsoft account has been signed in, the account page only offers\n  \"Microsoft account\" as the login entry; the \"Offline\" entry is not shown.\n- After a genuine account has been signed in, offline accounts become available\n  as an optional local profile for genuine users.\n- Launching an offline account is checked again: without a signed-in genuine\n  Microsoft account, the launcher refuses and tells you to sign in first.\n\n2. Third-party external login entry removed\n\nThe \"Add authentication server\" (authlib-injector) entry is no longer offered;\nonly the Microsoft genuine login path remains.\n\n3. Servers enable online-mode by default\n\n- The \"online mode\" checkbox is checked by default when creating a server.\n- Newly generated server.properties defaults to online-mode=true.\n- The creation dialog's choice was not passed through before; fixed here.\n\n4. The OAuth client_id is injected at build time\n\nNo client_id is hardcoded in the source; it comes from local configuration at\nbuild time.\n\nExisting offline accounts are not automatically unlocked - sign in once with a\nMicrosoft account on the account page first."
         }
       ]
     },

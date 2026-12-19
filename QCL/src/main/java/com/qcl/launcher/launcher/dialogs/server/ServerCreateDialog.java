@@ -179,10 +179,6 @@ public class ServerCreateDialog extends AlertDialog implements DialogInterface.O
         // ★ 1.6.6：快照/远古版开关
         this.showAllBox = (android.widget.CheckBox) root.findViewById(R.id.server_create_show_all);
         this.onlineModeBox = (android.widget.CheckBox) root.findViewById(R.id.server_create_online_mode);
-        // ★ 1.7.1：正版验证默认勾选（只允许正版账号进入）；玩家可手动取消。
-        if (this.onlineModeBox != null) {
-            this.onlineModeBox.setChecked(true);
-        }
 
         // ★ 1.6.7：内存分配滑条（512MB ~ 8192MB，步进 128MB）
         this.memSeek = (android.widget.SeekBar) root.findViewById(R.id.server_create_mem);

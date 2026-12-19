@@ -753,7 +753,6 @@
     <string name="launch_check_dialog_exception_error_java">Phiên bản Java sai</string>
     <string name="launch_check_dialog_exception_lib_failed">Phiên bản hiện tại thiếu các tệp cần thiết, vui lòng kiểm tra mạng và cài đặt lại phiên bản</string>
     <string name="launch_check_dialog_exception_no_account">Vui lòng thêm một tài khoản trước</string>
-    <string name="launch_check_dialog_exception_offline_needs_genuine">Hãy đăng nhập bằng tài khoản Microsoft trước: tài khoản offline chỉ khả dụng sau khi đăng nhập tài khoản Minecraft chính chủ</string>
     <string name="launch_check_dialog_exception_no_game">Không có trò chơi nào có thể chơi được, bạn có thể cài đặt trò chơi bằng cách nhấp vào nút tải xuống ở thanh bên trái</string>
     <string name="launch_check_dialog_java">Kiểm tra phiên bản Java</string>
     <string name="launch_check_dialog_launch">Đang chờ trò chơi ra mắt</string>
