@@ -90,55 +90,67 @@ QCL 自己写的是**窗口 / Surface / EGL 上下文 / 输入桥 / 帧节奏**�
 
 ### 当前进展（1.7.4）—— 微软 AppID 审核合规整改 / Microsoft AppID compliance update
 
-**English**
+#### English (for Microsoft AppID review)
 
-The 1.7.4 release is a compliance update that addresses the review criteria from the Minecraft
-AppID allow-list assessment:
+The 1.7.4 release is a compliance update addressing every review criterion from the Minecraft
+AppID allow-list assessment, and keeps the 1.7.1 restrictions in place:
 
-- **Ownership verification**: Microsoft account sign-in goes through the official Microsoft
-  chain (OAuth → Xbox Live → XSTS → Minecraft Services `doesOwnGame`). Minecraft ownership is
-  verified before gameplay; offline or local-username profiles are not used as an alternative
-  path for users who have not verified ownership.
+- **Ownership verification before gameplay**: Microsoft account sign-in runs through the official
+  Microsoft chain (OAuth → Xbox Live → XSTS → Minecraft Services doesOwnGame). Minecraft
+  ownership is verified before gameplay. Offline or local-username profiles are not used as an
+  alternative path for users who have not verified ownership (the 1.7.1 restriction is kept).
 - **Authorised authentication & application identity**: no alternative authentication services
   (such as authlib-injector configurations) are used to bypass authentication, ownership
-  verification, or application-access restrictions; no borrowed application IDs are used.
-  The OAuth client_id is injected at build time (`OAuthClient` / `QCL/build.gradle`
-  `oauth_api_key`, from the `OAUTH_API_KEY` environment variable or `local.properties`) and is
-  not stored in plain text in the repository.
+  verification, or application-access restrictions; no borrowed application IDs are used
+  (the 1.7.1 restriction is kept). The OAuth client_id is injected at build time
+  (OAuthClient / QCL/build.gradle oauth_api_key, from the OAUTH_API_KEY environment
+  variable or local.properties); no plain-text application identity is kept in the repository.
 - **Player & account information**: we do not collect, expose, or misuse passwords, session
   tokens, cookies, recovery information, or verification codes. Sign-in is performed on
   Microsoft's official login page and official token endpoints.
 - **No harmful or abusive activity**: the launcher does not enable account theft, griefing,
   server crashing, or intentional bypass of security or enforcement controls.
-- **Respect for Minecraft intellectual property & cosmetic restrictions**: official capes are
-  not sold or resold, and third-party or custom capes are not provided. Capes shown are only
-  those legitimately owned by the signed-in player, obtained through Microsoft's official
-  profile API (`api.minecraftservices.com`).
+- **Minecraft intellectual property & cosmetic restrictions**: modified copies of Minecraft code
+  or assets are no longer distributed in the installer — the Chinese-patch jars that modified
+  Minecraft class files have been **removed** from the package. Official capes are not sold or
+  resold, and third-party or custom capes are not provided; capes shown are only those
+  legitimately owned by the signed-in player, obtained through Microsoft's official profile API
+  (pi.minecraftservices.com).
 - **Independent third party**: Quanta Craft Launcher is an independent third-party application
   and is not affiliated with, endorsed by, or authorised by Mojang Studios or Microsoft.
 - **Accurate, reviewable information**: this document and the repository describe the actual
   application, authentication flow, and functionality.
 
-**中文**
+**Changes in 1.7.4**: OAuth client_id injected at build time; 1.7.1 restrictions kept (genuine
+Microsoft sign-in before offline profiles, no alternative authentication services, servers default
+to online mode); the Chinese-patch jars that modified Minecraft class files have been removed; the
+1.7.2 colour fix and 1.7.3 download-panel / version-list fixes are kept.
 
-本版针对微软 AppID allow-list 审核反馈的条目完成了合规整改：
+#### 中文
+
+本版针对 Minecraft AppID allow-list 审核反馈的条目完成整改，并保留 1.7.1 的限制：
 
 - **所有权校验**：微软账号登录全程经由微软官方认证链路（OAuth → Xbox Live → XSTS →
-  Minecraft Services 的 `doesOwnGame` 校验），验证 Minecraft 正版所有权后才允许进入游戏；
-  离线或本地档案不作为未验证所有权用户的替代路径。
+  Minecraft Services 的 doesOwnGame 校验），验证 Minecraft 正版所有权后才允许进入游戏；
+  离线或本地档案不作为未验证所有权用户的替代路径（保留 1.7.1 的限制）。
 - **授权认证与应用标识**：不使用 authlib-injector 等替代认证服务绕过认证、所有权校验或
-  应用访问限制；不借用他人应用 ID。OAuth client_id 改为构建期注入（`OAuthClient` /
-  `QCL/build.gradle` 的 `oauth_api_key`，来自环境变量 `OAUTH_API_KEY` 或 `local.properties`），
-  源码与仓库中不保留明文应用标识。
+  应用访问限制；不借用他人应用 ID（保留 1.7.1 的限制）。OAuth client_id 改为构建期注入
+  （OAuthClient / QCL/build.gradle 的 oauth_api_key，来自环境变量 OAUTH_API_KEY 或
+  local.properties），源码与仓库中不保留明文应用标识。
 - **玩家与账号信息安全**：不收集、不暴露、不滥用密码、会话令牌、Cookie、恢复信息或验证码；
   登录全程经由微软官方登录页与官方令牌端点完成。
 - **不提供有害或滥用功能**：不启用账号盗用、恶意破坏、压服或绕过安全控制的功能。
-- **尊重知识产权与外观限制**：不销售、不转售官方披风，不提供第三方或自定义披风；
-  披风仅来自微软官方接口（`api.minecraftservices.com`）返回的、登录账号本人合法拥有的披风。
-- **独立第三方**：Quanta Craft Launcher 是独立第三方应用，与 Mojang Studios、Microsoft
-  没有关联、背书或官方授权。
+- **尊重 Minecraft 知识产权与外观限制**：安装包不再分发修改 Minecraft 代码或资源的副本
+  —— 修改 Minecraft class 文件的中文补丁 jar 已从包内**移除**，启动器安装后不再修改
+  Minecraft class 文件。不销售、不转售官方披风，不提供第三方或自定义披风；披风仅来自
+  微软官方接口（pi.minecraftservices.com）返回的、登录账号本人合法拥有的披风。
+- **明确独立第三方身份**：Quanta Craft Launcher 是独立第三方应用，与 Mojang Studios、Microsoft
+  没有任何关联、背书或官方授权。
 - **信息准确、可审核**：本说明、README 与仓库内容保持一致，描述应用实际的功能与认证流程。
 
+**1.7.4 的变更**：OAuth client_id 改为构建期注入；保留 1.7.1 的限制（先登录微软正版账号
+才能使用离线档案、不提供替代认证服务、开服默认开启正版验证）；移除修改 Minecraft class
+文件的中文补丁 jar；保留 1.7.2 的色块修复与 1.7.3 的下载面板 / 版本列表修复。
 
 ### 当前进展（1.7.0）
 
