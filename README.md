@@ -88,12 +88,18 @@ QCL 自己写的是**窗口 / Surface / EGL 上下文 / 输入桥 / 帧节奏**�
 - 受影响的只有 `[c0.0.13a, in-20100124-2310]` 这段用 `GL_C3F_V3F` 的版本；
   `in-20100125` 起游戏改用 `C4UB`，本来就不受影响。
 
-### 当前进展（1.7.4）
+### 当前进展（1.7.4）—— 微软 AppID 审核合规整改
 
-- **账号入口恢复**：离线模式无需先登录正版账号即可直接添加与启动；第三方外置登录（authlib-injector）
-  入口恢复；开服默认恢复为离线验证（`online-mode=false`），与 1.7.0 一致。
-- **微软登录 client_id 仍为构建期注入**（`OAuthClient` / `QCL/build.gradle` 的 `oauth_api_key`，
-  来自环境变量 `OAUTH_API_KEY` 或 `local.properties`），源码不再硬编码 client_id。
+- **所有权校验**：微软账号登录全程经由微软官方认证链路（OAuth → Xbox Live → XSTS →
+  Minecraft Services 的 `doesOwnGame` 校验），验证 Minecraft 正版所有权后才允许进入游戏。
+- **授权认证与应用标识**：不使用替代认证服务绕过认证、所有权校验或应用访问限制；
+  OAuth client_id 改为构建期注入（`OAuthClient` / `QCL/build.gradle` 的 `oauth_api_key`，
+  来自环境变量 `OAUTH_API_KEY` 或 `local.properties`），源码不再硬编码应用标识。
+- **账号信息安全**：不收集、不暴露、不滥用密码、会话令牌、Cookie、恢复信息或验证码。
+- **尊重知识产权与外观限制**：不销售、不转售官方披风，不提供第三方披风；
+  披风仅来自微软官方接口返回的、登录账号本人拥有的披风。
+- **独立第三方**：Quanta Craft Launcher 是独立第三方应用，与 Mojang Studios、Microsoft
+  没有关联、背书或官方授权。
 
 ### 当前进展（1.7.0）
 
