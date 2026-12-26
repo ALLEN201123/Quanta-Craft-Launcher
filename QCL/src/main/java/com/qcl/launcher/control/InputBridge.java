@@ -55,8 +55,78 @@ public class InputBridge {
         }
     }
 
-    public static boolean setPointer(int i, int i2, int i3) {
-        return CallbackBridge.sendCursorPos(i2, i3);
+    /** Project an absolute menu position exactly once. Retain physical coordinates
+     * for the Android overlay; relative look motion never passes through this path. */
+    public static void setMenuPointer(MenuHelper menu, float x, float y) {
+        if (menu.gameCursorMode != 0 || !Float.isFinite(x) || !Float.isFinite(y)) return;
+        int width = menu.baseLayout.getWidth();
+        int height = menu.baseLayout.getHeight();
+        if (width <= 0 || height <= 0) return;
+        menu.cursorX = Math.max(0, Math.min(x, width - 1));
+        menu.cursorY = Math.max(0, Math.min(y, height - 1));
+        int gameWidth = CallbackBridge.windowWidth, gameHeight = CallbackBridge.windowHeight;
+        if (gameWidth > 0 && gameHeight > 0) {
+            CallbackBridge.sendCursorPos(menu.cursorX * gameWidth / width,
+                    menu.cursorY * gameHeight / height);
+        }
+    }
+
+    public static void moveCamera(MenuHelper menu, float dx, float dy) {
+        if (menu.gameCursorMode != 1) return;
+        float speed = menu.gameMenuSetting.mouseSpeed;
+        CallbackBridge.sendCursorDelta(dx * speed, dy * speed);
+    }
+
+    /** One per MenuHelper; accessed only on the UI thread. An Android split
+     * stream can deliver MOVE to the digging button and pad in the same frame.
+     * Once a pad takes over, a held control cannot regain look until a new DOWN. */
+    public static final class TouchSession {
+        private boolean padActive;
+        private Object dragOwner;
+        private int actions;
+        private long actionEpoch;
+        private final int[] mouseOwners = new int[3];
+
+        public void setPadActive(boolean active) {
+            padActive = active;
+            if (active) dragOwner = null;
+        }
+
+        public void startDrag(Object button) {
+            if (!padActive && dragOwner == null) dragOwner = button;
+        }
+
+        public boolean ownsDrag(Object button) { return dragOwner == button; }
+
+        public void endDrag(Object button) {
+            if (dragOwner == button) dragOwner = null;
+        }
+
+        public void beginAction() {
+            ++actions;
+            ++actionEpoch;
+        }
+
+        public void endAction() {
+            if (actions > 0) --actions;
+        }
+
+        // A simultaneous aim finger must not become another tap or delayed hold,
+        // even when the mining button is released before the aim finger.
+        public long actionStamp() { return actions == 0 ? actionEpoch : -1; }
+        public boolean allowPadAction(long stamp) { return stamp == actionEpoch && actions == 0; }
+
+        // Reference-count only on-screen sources. Physical mouse events bypass this.
+        public void send(int launcher, int code, boolean down) {
+            if (code >= 0 && code < mouseOwners.length) {
+                if (down) {
+                    if (++mouseOwners[code] != 1) return;
+                } else if (mouseOwners[code] == 0 || --mouseOwners[code] != 0) {
+                    return;
+                }
+            }
+            sendEvent(launcher, code, down);
+        }
     }
 
     public static void sendKeyChar(int i, char c) {

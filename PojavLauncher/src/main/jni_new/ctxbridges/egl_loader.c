@@ -42,6 +42,12 @@ EGLBoolean (*sfpew_eglSwapBuffers_p) (EGLDisplay dpy, EGLSurface draw);
 EGLContext (*sfpew_eglCreateContext_p) (EGLDisplay dpy, EGLConfig config, EGLContext share_list, const EGLint *attrib_list);
 EGLBoolean (*sfpew_eglDestroyContext_p) (EGLDisplay dpy, EGLContext ctx);
 
+// Some Android EGL implementations return extension functions only.
+static void *resolveEglEntry(void *library, const char *name) {
+    void *entry = (void *) eglGetProcAddress_p(name);
+    return entry ? entry : dlsym(library, name);
+}
+
 bool dlsym_EGL() {
     char* gles = getenv("LIBGL_GLES");
     char* eglName = (strncmp(gles ? gles : "", "libGLESv2_angle.so", 18) == 0) ? "libEGL_angle.so" : getenv("POJAVEXEC_EGL");
@@ -53,28 +59,29 @@ bool dlsym_EGL() {
     if(dl_handle == NULL) return false;
     eglGetProcAddress_p = dlsym(dl_handle, "eglGetProcAddress");
     if(eglGetProcAddress_p == NULL) {
-        printf("%s\n", dlerror());
+        printf("EGL loader has no eglGetProcAddress\n");
+        dlclose(dl_handle);
         return false;
     }
-    eglBindAPI_p = (void*) eglGetProcAddress_p("eglBindAPI");
-    eglChooseConfig_p = (void*) eglGetProcAddress_p("eglChooseConfig");
-    eglCreateContext_p = (void*) eglGetProcAddress_p("eglCreateContext");
-    eglCreatePbufferSurface_p = (void*) eglGetProcAddress_p("eglCreatePbufferSurface");
-    eglCreateWindowSurface_p = (void*) eglGetProcAddress_p("eglCreateWindowSurface");
-    eglDestroyContext_p = (void*) eglGetProcAddress_p("eglDestroyContext");
-    eglDestroySurface_p = (void*) eglGetProcAddress_p("eglDestroySurface");
-    eglGetConfigAttrib_p = (void*) eglGetProcAddress_p("eglGetConfigAttrib");
-    eglGetCurrentContext_p = (void*) eglGetProcAddress_p("eglGetCurrentContext");
-    eglGetDisplay_p = (void*) eglGetProcAddress_p("eglGetDisplay");
-    eglGetError_p = (void*) eglGetProcAddress_p("eglGetError");
-    eglInitialize_p = (void*) eglGetProcAddress_p("eglInitialize");
-    eglMakeCurrent_p = (void*) eglGetProcAddress_p("eglMakeCurrent");
-    eglSwapBuffers_p = (void*) eglGetProcAddress_p("eglSwapBuffers");
-    eglReleaseThread_p = (void*) eglGetProcAddress_p("eglReleaseThread");
-    eglSwapInterval_p = (void*) eglGetProcAddress_p("eglSwapInterval");
-    eglTerminate_p = (void*) eglGetProcAddress_p("eglTerminate");
-    eglGetCurrentSurface_p = (void*) eglGetProcAddress_p("eglGetCurrentSurface");
-    eglQuerySurface_p = (void*) eglGetProcAddress_p("eglQuerySurface");
+    eglBindAPI_p = resolveEglEntry(dl_handle, "eglBindAPI");
+    eglChooseConfig_p = resolveEglEntry(dl_handle, "eglChooseConfig");
+    eglCreateContext_p = resolveEglEntry(dl_handle, "eglCreateContext");
+    eglCreatePbufferSurface_p = resolveEglEntry(dl_handle, "eglCreatePbufferSurface");
+    eglCreateWindowSurface_p = resolveEglEntry(dl_handle, "eglCreateWindowSurface");
+    eglDestroyContext_p = resolveEglEntry(dl_handle, "eglDestroyContext");
+    eglDestroySurface_p = resolveEglEntry(dl_handle, "eglDestroySurface");
+    eglGetConfigAttrib_p = resolveEglEntry(dl_handle, "eglGetConfigAttrib");
+    eglGetCurrentContext_p = resolveEglEntry(dl_handle, "eglGetCurrentContext");
+    eglGetDisplay_p = resolveEglEntry(dl_handle, "eglGetDisplay");
+    eglGetError_p = resolveEglEntry(dl_handle, "eglGetError");
+    eglInitialize_p = resolveEglEntry(dl_handle, "eglInitialize");
+    eglMakeCurrent_p = resolveEglEntry(dl_handle, "eglMakeCurrent");
+    eglSwapBuffers_p = resolveEglEntry(dl_handle, "eglSwapBuffers");
+    eglReleaseThread_p = resolveEglEntry(dl_handle, "eglReleaseThread");
+    eglSwapInterval_p = resolveEglEntry(dl_handle, "eglSwapInterval");
+    eglTerminate_p = resolveEglEntry(dl_handle, "eglTerminate");
+    eglGetCurrentSurface_p = resolveEglEntry(dl_handle, "eglGetCurrentSurface");
+    eglQuerySurface_p = resolveEglEntry(dl_handle, "eglQuerySurface");
     // ★ 1.1.0 诊断：打印关键符号地址（eglGetProcAddress 可能对某些符号返回 NULL，
     // 原版不检查 -> gl_init 调用 NULL 函数指针 -> SIGSEGV fault addr 0x0）
     __android_log_print(ANDROID_LOG_ERROR, "QCL_DBG", "EGL handle=%p syms: getProcAddr=%p getDisplay=%p init=%p chooseConfig=%p createContext=%p createWindowSurface=%p makeCurrent=%p swapBuffers=%p",

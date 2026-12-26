@@ -122,7 +122,7 @@ typedef EGLBoolean (*eglSwapBuffers_t)(EGLDisplay dpy, void *surface);
 // 判定意外清除（虚拟鼠标坐标经分辨率缩放后可超过 SDL window 尺寸）
 // Android 同一时刻只会有一个窗口，事件解析失败时回落为之前成功解析出的唯一窗口
 
-static SDL_Window *sdlLastEventWindow = NULL;
+static _Atomic(SDL_Window *) sdlLastEventWindow = NULL;
 
 static SDL_Window *custom_SDL_GetWindowFromEvent_Func(const void *event) {
     SDL_Window *window = BYTEHOOK_CALL_PREV(custom_SDL_GetWindowFromEvent_Func,
@@ -276,15 +276,13 @@ static void *eglFallbackLookup(const char *name) {
 static void *custom_SDL_LoadFunction_Func(void *handle, const char *name) {
     void *r = BYTEHOOK_CALL_PREV(custom_SDL_LoadFunction_Func, SDL_LoadFunction_t, handle, name);
     BYTEHOOK_POP_STACK();
-    if (name != NULL && strncmp(name, "egl", 3) == 0) {
-    }
     if (r == NULL && name != NULL && strncmp(name, "egl", 3) == 0) {
         r = eglFallbackLookup(name);
         LOG_TO_I("SDL_Hook: EGL 兜底 \"%s\" -> %p", name, r);
     }
-    if (name != NULL) {
+    if (name != NULL && r != NULL) {
         if (strcmp(name, "eglChooseConfig") == 0) {
-            if (sOrigEglChooseConfig == NULL && r != NULL) {
+            if (sOrigEglChooseConfig == NULL) {
                 sOrigEglChooseConfig = (eglChooseConfig_t) r;
             }
             r = (void *) proxyEglChooseConfig;
@@ -335,11 +333,29 @@ static void custom_SDL_UnloadObject_Func(void *handle) {
 }
 
 // 首个成功创建的 SDL 窗口，后续创建请求将重定向到它
-static SDL_Window *sPrimaryWindow = NULL;
+static _Atomic(SDL_Window *) sPrimaryWindow = NULL;
+// SDLMouse in the bundled 3.4.1 jar calls nativeSetGrabbing(requested)
+// immediately after SDL_SetWindowRelativeMouseMode, regardless of its return
+// value. Ignore only the matching echo of a failed/overridden call, once.
+static _Atomic(int) rejectedGrabEcho = -1;
+
+bool qclConsumeSdlGrabEcho(jboolean requested) {
+    return atomic_exchange(&rejectedGrabEcho, -1) == (int) (requested == JNI_TRUE);
+}
+
+static void forgetSdlWindow(SDL_Window *window) {
+    if (window == NULL) return;
+    if (sdlLastEventWindow == window) sdlLastEventWindow = NULL;
+    if (sPrimaryWindow == window) {
+        sPrimaryWindow = NULL;
+        rejectedGrabEcho = -1;
+        qclSetGrabState(JNI_FALSE);
+    }
+}
 
 static void custom_SDL_DestroyWindow_Func(SDL_Window *window) {
     // 主窗口销毁后清除记录，后续创建请求恢复正常创建流程
-    if (window == sPrimaryWindow) sPrimaryWindow = NULL;
+    forgetSdlWindow(window);
     BYTEHOOK_CALL_PREV(custom_SDL_DestroyWindow_Func, SDL_DestroyWindow_t, window);
     BYTEHOOK_POP_STACK();
 }
@@ -369,7 +385,7 @@ static bool sdlInitSubSystemPrepare(SDL_InitFlags flags) {
     if (SDL_SetHint_p) SDL_SetHint_p("SDL_RETURN_KEY_HIDES_IME", "true");
     // FIXME: MobileGlues has issues with passing in the proper EGL params to make this work
     const char *egl = getenv("POJAVEXEC_EGL");
-    if (egl && strcmp(egl, "libmobileglues.so") == 0) {
+    if (SDL_SetHint_p && egl && strcmp(egl, "libmobileglues.so") == 0) {
         SDL_SetHint_p("SDL_OPENGL_FORCE_SRGB_FRAMEBUFFER", "0");
     }
     // MC 按桌面惯例设置 SDL_ENABLE_SCREEN_KEYBOARD=0 来禁用平台软键盘（改用自绘 IME UI），
@@ -380,12 +396,15 @@ static bool sdlInitSubSystemPrepare(SDL_InitFlags flags) {
 }
 
 static bool custom_SDL_InitSubSystem_Func(SDL_InitFlags flags) {
-    if (!sdlInitSubSystemPrepare(flags)) return false;
+    if (!sdlInitSubSystemPrepare(flags)) {
+        BYTEHOOK_POP_STACK();
+        return false;
+    }
     // Call original func after doing all the needed setup
     bool r = BYTEHOOK_CALL_PREV(custom_SDL_InitSubSystem_Func, SDL_InitSubSystem_t, flags);
     if (!r) {
         SET_DLSYM_PTR(dlopen("libSDL3.so", RTLD_NOLOAD), SDL_GetError);
-        LOG_TO_E("SDL_Hook: SDL_InitSubsystem Error: %s", SDL_GetError_p());
+        LOG_TO_E("SDL_Hook: SDL_InitSubsystem Error: %s", SDL_GetError_p ? SDL_GetError_p() : "unknown");
     }
     BYTEHOOK_POP_STACK();
     return r;
@@ -418,7 +437,11 @@ static SDL_Window *reusePrimaryWindow(void) {
 
 static SDL_Window *custom_SDL_CreateWindow_Func(const char *title, int w, int h, uint32_t flags) {
     forceEglProfileEs();
-    if (sPrimaryWindow != NULL) return reusePrimaryWindow();
+    if (sPrimaryWindow != NULL) {
+        SDL_Window *existing = reusePrimaryWindow();
+        BYTEHOOK_POP_STACK();
+        return existing;
+    }
     SDL_Window *wnd = BYTEHOOK_CALL_PREV(custom_SDL_CreateWindow_Func, SDL_CreateWindow_t, title, w,
                                          h, flags);
     if (wnd != NULL) sPrimaryWindow = wnd;
@@ -428,7 +451,11 @@ static SDL_Window *custom_SDL_CreateWindow_Func(const char *title, int w, int h,
 
 static SDL_Window *custom_SDL_CreateWindowWithProperties_Func(uint32_t props) {
     forceEglProfileEs();
-    if (sPrimaryWindow != NULL) return reusePrimaryWindow();
+    if (sPrimaryWindow != NULL) {
+        SDL_Window *existing = reusePrimaryWindow();
+        BYTEHOOK_POP_STACK();
+        return existing;
+    }
     SDL_Window *wnd = BYTEHOOK_CALL_PREV(custom_SDL_CreateWindowWithProperties_Func,
                                          SDL_CreateWindowWithProperties_t, props);
     if (wnd != NULL) sPrimaryWindow = wnd;
@@ -531,64 +558,37 @@ static sdlSetWindowMouseGrab_t realSdlSetWindowMouseGrab = NULL;
  * 更新 `pojav_environ->isGrabbing` 并复用 `onGrabStateChanged` 主动推给 Java
  * （与 input_bridge_v3.c 的 nativeSetGrabbing 完全同一套推送逻辑，只是入口不同）。
  */
-static void qclSyncGrabState(jboolean grabbing) {
-    if (pojav_environ == NULL) return;
-    pojav_environ->isGrabbing = grabbing;
-    if (pojav_environ->method_onGrabStateChanged == NULL) return;
-
-    JavaVM *dalvikJvm = pojav_environ->dalvikJavaVMPtr;
-    if (dalvikJvm == NULL) return;
-
-    JNIEnv *dalvikEnv = NULL;
-    jboolean needDetach = JNI_FALSE;
-    jint envResult = (*dalvikJvm)->GetEnv(dalvikJvm, (void **) &dalvikEnv, JNI_VERSION_1_4);
-    if (envResult == JNI_EDETACHED) {
-        envResult = (*dalvikJvm)->AttachCurrentThread(dalvikJvm, &dalvikEnv, NULL);
-        needDetach = JNI_TRUE;
-    }
-    if (envResult == JNI_OK && dalvikEnv != NULL) {
-        (*dalvikEnv)->CallStaticVoidMethod(dalvikEnv, pojav_environ->bridgeClazz,
-                                           pojav_environ->method_onGrabStateChanged, grabbing);
-        if ((*dalvikEnv)->ExceptionCheck(dalvikEnv)) {
-            (*dalvikEnv)->ExceptionClear(dalvikEnv);
-        }
-    }
-    if (needDetach) {
-        (*dalvikJvm)->DetachCurrentThread(dalvikJvm);
-    }
+static int sdlRelativeMode(SDL_Window *window) {
+    if (!window) return -1;
+    // SDL may be local to the loader namespace, not in RTLD_DEFAULT.
+    sdlGetWindowRelativeMouseMode_t getter =
+            (sdlGetWindowRelativeMouseMode_t) dlsym(RTLD_DEFAULT, "SDL_GetWindowRelativeMouseMode");
+    if (getter) return getter(window);
+    void *lib = dlopen("libSDL3.so", RTLD_NOLOAD | RTLD_NOW);
+    if (!lib) return -1;
+    getter = (sdlGetWindowRelativeMouseMode_t) dlsym(lib, "SDL_GetWindowRelativeMouseMode");
+    int value = getter ? (int) getter(window) : -1;
+    dlclose(lib);
+    return value;
 }
 
-/** 拦截 SDL_SetWindowRelativeMouseMode：先转真实调用，再把**真实状态**同步给启动器。 */
 static bool proxy_SDL_SetWindowRelativeMouseMode(SDL_Window *window, bool enabled) {
-    bool r = realSdlSetWindowRelativeMouseMode
-             ? realSdlSetWindowRelativeMouseMode(window, enabled) : false;
-    // ★ 用 SDL 自己的 getter 读**权威值**，而不是相信传进来的 enabled。
-    //   为什么：SDL 内部可能因窗口/后端状态而没真正应用该值；
-    //   而启动器拿到错的状态就会永久卡在"鼠标模式"（正是本次要修的现象）。
-    bool actual = r;
-    sdlGetWindowRelativeMouseMode_t getter =
-            (sdlGetWindowRelativeMouseMode_t) dlsym(RTLD_DEFAULT, "SDL_GetWindowRelativeMouseMode");
-    if (getter != NULL && window != NULL) {
-        actual = getter(window);
-    }
-    qclSyncGrabState(actual ? JNI_TRUE : JNI_FALSE);
-    return r;
+    bool ok = realSdlSetWindowRelativeMouseMode && realSdlSetWindowRelativeMouseMode(window, enabled);
+    int mode = sdlRelativeMode(window);
+    // The setter returns success, not the new mode. Only infer the mode
+    // from the request on success and when the getter is unavailable.
+    if (mode < 0 && ok && window) mode = enabled;
+    rejectedGrabEcho = (mode != (int) enabled) ? (int) enabled : -1;
+    if (mode >= 0) qclSetGrabState(mode ? JNI_TRUE : JNI_FALSE);
+    return ok;
 }
 
-/** 拦截 SDL_SetWindowMouseGrab：同上（另一个会改抓取状态的入口）。 */
 static bool proxy_SDL_SetWindowMouseGrab(SDL_Window *window, bool grabbed) {
-    bool r = realSdlSetWindowMouseGrab
-             ? realSdlSetWindowMouseGrab(window, grabbed) : false;
-    bool actual = r;
-    sdlGetWindowRelativeMouseMode_t getter =
-            (sdlGetWindowRelativeMouseMode_t) dlsym(RTLD_DEFAULT, "SDL_GetWindowRelativeMouseMode");
-    if (getter != NULL && window != NULL) {
-        actual = getter(window);
-    } else {
-        actual = grabbed;
-    }
-    qclSyncGrabState(actual ? JNI_TRUE : JNI_FALSE);
-    return r;
+    bool ok = realSdlSetWindowMouseGrab && realSdlSetWindowMouseGrab(window, grabbed);
+    // Confinement does not necessarily imply relative input.
+    int mode = sdlRelativeMode(window);
+    if (mode >= 0) qclSetGrabState(mode ? JNI_TRUE : JNI_FALSE);
+    return ok;
 }
 
 static sdlGlGetProcAddress_t realSdlGlGetProcAddress;
@@ -627,7 +627,7 @@ static bool proxy_SDL_InitSubSystem(SDL_InitFlags flags) {
     bool result = realSdlInitSubSystem(flags);
     if (!result) {
         SET_DLSYM_PTR(dlopen("libSDL3.so", RTLD_NOLOAD), SDL_GetError);
-        LOG_TO_E("SDL_Hook: SDL_InitSubsystem Error: %s", SDL_GetError_p());
+        LOG_TO_E("SDL_Hook: SDL_InitSubsystem Error: %s", SDL_GetError_p ? SDL_GetError_p() : "unknown");
     }
     return result;
 }
@@ -649,7 +649,7 @@ static SDL_Window *proxy_SDL_CreateWindowWithProperties(uint32_t props) {
 }
 
 static void proxy_SDL_DestroyWindow(SDL_Window *window) {
-    if (window == sPrimaryWindow) sPrimaryWindow = NULL;
+    forgetSdlWindow(window);
     realSdlDestroyWindow(window);
 }
 
@@ -686,7 +686,8 @@ static void *proxy_SDL_LoadObject(const char *path) {
 
 static void *proxy_SDL_LoadFunction(void *handle, const char *name) {
     void *result = realSdlLoadFunction(handle, name);
-    if (name != NULL) {
+    if (result == NULL && name && strncmp(name, "egl", 3) == 0) result = eglFallbackLookup(name);
+    if (result != NULL && name != NULL) {
         if (strcmp(name, "eglChooseConfig") == 0) {
             if (sOrigEglChooseConfig == NULL && result != NULL) {
                 sOrigEglChooseConfig = (eglChooseConfig_t) result;
@@ -717,7 +718,9 @@ static void proxy_SDL_UnloadObject(void *handle) {
 }
 
 /** customDlsym 出口：把 SDL 符号解析换成 dlsym 层代理；返回 NULL 表示不拦截 */
-void *sdlDlsymProxy(const char *symbol, void *real) {    if (strcmp(symbol, "SDL_InitSubSystem") == 0) {
+void *sdlDlsymProxy(const char *symbol, void *real) {
+    if (!symbol || !real) return NULL;
+    if (strcmp(symbol, "SDL_InitSubSystem") == 0) {
         if (realSdlInitSubSystem == NULL) realSdlInitSubSystem = (sdlInitSubSystem_t) real;
         return (void *) proxy_SDL_InitSubSystem;
     }

@@ -22,6 +22,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <math.h>
+#include <pthread.h>
 
 #include "log.h"
 #include "utils.h"
@@ -39,6 +40,7 @@ extern void updateMonitorSize(int width, int height);
 #define EVENT_TYPE_MOUSE_BUTTON 1006
 #define EVENT_TYPE_SCROLL 1007
 #define EVENT_TYPE_WINDOW_SIZE 1008
+#define EVENT_TYPE_WINDOW_ATTRIB 1009
 
 jint (*orig_ProcessImpl_forkAndExec)(JNIEnv *env, jobject process, jint mode, jbyteArray helperpath, jbyteArray prog, jbyteArray argBlock, jint argc, jbyteArray envBlock, jint envc, jbyteArray dir, jintArray std_fds, jboolean redirectErrorStream);
 
@@ -52,16 +54,13 @@ typedef void GLFW_invoke_MouseButton_func(void* window, int button, int action, 
 typedef void GLFW_invoke_Scroll_func(void* window, double xoffset, double yoffset);
 typedef void GLFW_invoke_WindowSize_func(void* window, int width, int height);
 
-// 09-20：grabCursor 系列已无读写点（09-19 删除 isGrabbing 坐标重映射后残留），保留声明仅为兼容旧引用。
-static float __attribute__((unused)) grabCursorX, grabCursorY, lastCursorX, lastCursorY;
+// Protect both coordinates, including resets issued by the game thread.
+// Never call out to GLFW/SDL/Java while holding this mutex.
+static pthread_mutex_t cursorLock = PTHREAD_MUTEX_INITIALIZER;
 
 jclass inputBridgeClass_ANDROID, inputBridgeClass_JRE;
 jmethodID inputBridgeMethod_ANDROID, inputBridgeMethod_JRE;
 jclass bridgeClazz;
-// ★★★ 2026-09-18：isGrabbing 原来在**本文件**里又定义了一份（与 environ.h 结构体的
-// `jboolean isGrabbing` 形成又一套「两套存储」）。FCL 只用 pojav_environ->isGrabbing，
-// 这里照 FCL 删掉本文件那份，全链路统一读结构体字段。
-// （grabCursor* / lastCursor* 是 QCL 触屏抓取独有，FCL 没有，继续保留在本文件。）
 
 JNIEXPORT jboolean JNICALL Java_org_lwjgl_glfw_CallbackBridge_nativeNotifyLauncher(JNIEnv* env, __attribute__((unused)) jclass clazz, jint type, jintArray action) {
     TRY_ATTACH_ENV(dvm_env, pojav_environ->dalvikJavaVMPtr, "nativeNotifyLauncher failed!\n", return JNI_FALSE;);
@@ -71,14 +70,18 @@ JNIEXPORT jboolean JNICALL Java_org_lwjgl_glfw_CallbackBridge_nativeNotifyLaunch
                 return JNI_FALSE;
     }
     jintArray converted = convertIntArrayJVM(env, dvm_env, action);
-    jboolean result = (*dvm_env)->CallStaticBooleanMethod(dvm_env, pojav_environ->bridgeClazz,
-                                                          pojav_environ->method_notifyLauncher, type, converted);
+    jboolean result = JNI_FALSE;
+    if (converted && !(*dvm_env)->ExceptionCheck(dvm_env)) {
+        result = (*dvm_env)->CallStaticBooleanMethod(dvm_env, pojav_environ->bridgeClazz,
+                                                     pojav_environ->method_notifyLauncher, type, converted);
+    }
+    if (converted) (*dvm_env)->DeleteLocalRef(dvm_env, converted);
     if ((*dvm_env)->ExceptionCheck(dvm_env)) {
         (*dvm_env)->ExceptionDescribe(dvm_env);
         (*dvm_env)->ExceptionClear(dvm_env);
         return JNI_FALSE;
     }
-        return result;
+    return result;
 }
 
 jint JNI_OnLoad(JavaVM* vm, void* reserved) {
@@ -130,6 +133,7 @@ jint JNI_OnLoad(JavaVM* vm, void* reserved) {
         pojav_environ->bridgeClazz = bridgeClazz;
         pojav_environ->method_notifyLauncher = NULL;
         pojav_environ->method_onGrabStateChanged = NULL;
+        pojav_environ->isGrabbing = JNI_FALSE;
         pojav_environ->isUseStackQueueCall = JNI_FALSE;
     } else if (dalvikJavaVMPtr != vm) {
         runtimeJavaVMPtr = vm;
@@ -140,8 +144,6 @@ jint JNI_OnLoad(JavaVM* vm, void* reserved) {
         //   缺了它，MC 的图形后端拿不到 libEGL.so 句柄 → "Could not retrieve EGL function eglGetDisplay"。
         installLwjglDlopenHook(runtimeJNIEnvPtr_JRE);
     }
-    
-    pojav_environ->isGrabbing = JNI_FALSE;
 
     return JNI_VERSION_1_4;
 }
@@ -261,16 +263,29 @@ Java_org_lwjgl_glfw_GLFW_nativeInitializeGLFWNativeBridge(__attribute__((unused)
         (*vmEnv)->ExceptionDescribe(vmEnv);
         (*vmEnv)->ExceptionClear(vmEnv);
     }
-    jfieldID field_keyDownBuffer = (*vmEnv)->GetStaticFieldID(
-            vmEnv, pojav_environ->vmGlfwClass, "keyDownBuffer", "Ljava/nio/ByteBuffer;");
-    jobject keyDownBufferJ = (*vmEnv)->GetStaticObjectField(
-            vmEnv, pojav_environ->vmGlfwClass, field_keyDownBuffer);
-    pojav_environ->keyDownBuffer = (*vmEnv)->GetDirectBufferAddress(vmEnv, keyDownBufferJ);
-    jfieldID field_mouseDownBuffer = (*vmEnv)->GetStaticFieldID(
-            vmEnv, pojav_environ->vmGlfwClass, "mouseDownBuffer", "Ljava/nio/ByteBuffer;");
-    jobject mouseDownBufferJ = (*vmEnv)->GetStaticObjectField(
-            vmEnv, pojav_environ->vmGlfwClass, field_mouseDownBuffer);
-    pojav_environ->mouseDownBuffer = (*vmEnv)->GetDirectBufferAddress(vmEnv, mouseDownBufferJ);
+    // Use the capacity reported by the loaded runtime. The bundled GLFW
+    // versions do not use the historical hard-coded keyboard length.
+    const char *names[] = { "keyDownBuffer", "mouseDownBuffer" };
+    jbyte **addresses[] = { &pojav_environ->keyDownBuffer, &pojav_environ->mouseDownBuffer };
+    size_t *sizes[] = { &pojav_environ->keyDownBytes, &pojav_environ->mouseDownBytes };
+    for (int i = 0; i < 2; ++i) {
+        *addresses[i] = NULL;
+        *sizes[i] = 0;
+        jfieldID field = (*vmEnv)->GetStaticFieldID(vmEnv, pojav_environ->vmGlfwClass,
+                                                     names[i], "Ljava/nio/ByteBuffer;");
+        jobject buffer = field ? (*vmEnv)->GetStaticObjectField(vmEnv, pojav_environ->vmGlfwClass, field) : NULL;
+        if ((*vmEnv)->ExceptionCheck(vmEnv)) {
+            (*vmEnv)->ExceptionClear(vmEnv);
+            continue;
+        }
+        if (buffer == NULL) continue;
+        jlong size = (*vmEnv)->GetDirectBufferCapacity(vmEnv, buffer);
+        if (size > 0 && (uint64_t) size <= SIZE_MAX) {
+            *addresses[i] = (*vmEnv)->GetDirectBufferAddress(vmEnv, buffer);
+            if (*addresses[i] != NULL) *sizes[i] = (size_t) size;
+        }
+        (*vmEnv)->DeleteLocalRef(vmEnv, buffer);
+    }
 }
 /*
  * ★★★ 2026-09-17 深夜：本宏是 1.20.6 / 26.2「鼠标能移动、按不了按钮」的根因所在。
@@ -296,20 +311,19 @@ Java_org_lwjgl_glfw_GLFW_nativeInitializeGLFWNativeBridge(__attribute__((unused)
  *   下面那些 JNIEXPORT 函数里原本的裸 `GLFW_invoke_XXX` 读，
  *   也一并改成了 `pojav_environ->GLFW_invoke_XXX`。
  *
- * 【另注】`return *oldCallback` 在赋值之后取，所以返回的是新值而非旧值
- *   （FCL 原版同样如此）。GLFW 只在卸载回调时用到返回值，不影响功能，先跟 FCL 保持一致。
+ * Return the previous callback, as required by the GLFW setter contract.
  */
 #define ADD_CALLBACK_WWIN(NAME) \
 JNIEXPORT jlong JNICALL Java_org_lwjgl_glfw_GLFW_nglfwSet##NAME##Callback(JNIEnv * env, jclass cls, jlong window, jlong callbackptr) { \
-    void** oldCallback = (void**) &pojav_environ->GLFW_invoke_##NAME; \
+    GLFW_invoke_##NAME##_func *oldCallback = pojav_environ->GLFW_invoke_##NAME; \
     pojav_environ->GLFW_invoke_##NAME = (GLFW_invoke_##NAME##_func*) (uintptr_t) callbackptr; \
     if (getenv("QCL_DBG_INPUT")) { \
         __android_log_print(ANDROID_LOG_INFO, "QCL_INPUT", \
             "SetCallback " #NAME " window=0x%llx ptr=0x%llx (old=0x%llx)", \
             (unsigned long long) window, (unsigned long long) callbackptr, \
-            (unsigned long long) (uintptr_t) *oldCallback); \
+            (unsigned long long) (uintptr_t) oldCallback); \
     } \
-    return (jlong) (uintptr_t) *oldCallback; \
+    return (jlong) (uintptr_t) oldCallback; \
 }
 
 ADD_CALLBACK_WWIN(Char);
@@ -367,7 +381,30 @@ jboolean attachThread(bool isAndroid, JNIEnv** secondJNIEnvPtr) {
  * 好处：跨线程零 JNI 调用，不再依赖任何 Java 侧方法，也不会踩
  * 「在非 GL 线程上 CallStaticVoidMethod 到 GLFW」的坑。
  */
+// Single render consumer, possibly several UI/keyboard producers. Never overwrite
+// unread events while the game is loading. Keep space for a final UP per input
+// even during a paste/repeat storm, so a saturated ring cannot strand a key.
+static pthread_mutex_t eventLock = PTHREAD_MUTEX_INITIALIZER;
+enum { KEY_SLOTS = 349, BUTTON_SLOTS = 8, UP_RESERVE = KEY_SLOTS + BUTTON_SLOTS };
+static bool reservedUp[UP_RESERVE], usingReserve;
+
 void sendData(int type, int i1, int i2, int i3, int i4) {
+    pthread_mutex_lock(&eventLock);
+    size_t count = atomic_load_explicit(&pojav_environ->eventCounter, memory_order_acquire);
+    if (count >= EVENT_WINDOW_SIZE - UP_RESERVE) {
+        int release = -1;
+        if (type == EVENT_TYPE_KEY && i3 == 0 && i1 >= 0 && i1 < KEY_SLOTS) release = i1;
+        if (type == EVENT_TYPE_MOUSE_BUTTON && i2 == 0 && i1 >= 0 && i1 < BUTTON_SLOTS)
+            release = KEY_SLOTS + i1;
+        if (count >= EVENT_WINDOW_SIZE || release < 0 || reservedUp[release]) {
+            pthread_mutex_unlock(&eventLock);
+            return;
+        }
+        usingReserve = reservedUp[release] = true;
+    } else if (usingReserve) {
+        memset(reservedUp, 0, sizeof(reservedUp));
+        usingReserve = false;
+    }
     GLFWInputEvent *event = &pojav_environ->events[pojav_environ->inEventIndex];
     event->type = type;
     event->i1 = i1;
@@ -378,7 +415,8 @@ void sendData(int type, int i1, int i2, int i3, int i4) {
     if (++pojav_environ->inEventIndex >= EVENT_WINDOW_SIZE)
         pojav_environ->inEventIndex -= EVENT_WINDOW_SIZE;
 
-    atomic_fetch_add_explicit(&pojav_environ->eventCounter, 1, memory_order_acquire);
+    atomic_fetch_add_explicit(&pojav_environ->eventCounter, 1, memory_order_release);
+    pthread_mutex_unlock(&eventLock);
 }
 
 void closeGLFWWindow() {
@@ -435,6 +473,10 @@ void hookExec() {
 JNIEXPORT void JNICALL
 Java_org_lwjgl_glfw_CallbackBridge_nativeSetUseInputStackQueue(JNIEnv *env, jclass clazz,
                                                                jboolean use_input_stack_queue) {
+    // This entry point runs on ART after CallbackBridge initialization, before
+    // game startup. GLFW-only games never have to call SDL notifyLauncher.
+    // Do NOT resolve these methods from JNI_OnLoad (also used by :server).
+    ensureNotifyLauncher(env);
     pojav_environ->isUseStackQueueCall = (int) use_input_stack_queue;
     // ★ 诊断：确认 Java 侧到底传了什么进来
     __android_log_print(ANDROID_LOG_INFO, "QCL_INPUT",
@@ -518,14 +560,30 @@ JNIEXPORT jboolean JNICALL Java_org_lwjgl_glfw_CallbackBridge_nativeSetInputRead
 //   ART 按描述符精确匹配，签名不符 → 找不到实现 → isGrabbing 恒 false
 //   → VirtualMouseGrabThread 永不切 gameCursorMode → 视角转不动。
 JNIEXPORT void JNICALL Java_org_lwjgl_glfw_CallbackBridge_nativeSetGrabbing(JNIEnv* env, jclass clazz, jboolean grabbing) {
-    pojav_environ->isGrabbing = grabbing;
-    if (pojav_environ->isGrabbing == JNI_TRUE) {
-        isPrepareGrabPos = true;
+    // LWJGL 3.4.1 SDLMouse repeats the requested flag even on error.
+    // A matching failed/overridden request is not a second GLFW transition.
+    if (!qclConsumeSdlGrabEcho(grabbing)) qclSetGrabState(grabbing);
+}
+
+void qclSetGrabState(jboolean grabbing) {
+    if (pojav_environ == NULL) return;
+    pthread_mutex_lock(&cursorLock);
+    if (pojav_environ->isGrabbing == grabbing) {
+        pthread_mutex_unlock(&cursorLock);
+        return;
     }
-    // ★ 1.4.3（照 FCL）：状态一变就**主动推**给 Java 侧，别让 Java 去轮询。
-    //   游戏线程可能未挂到 Dalvik VM，先 AttachCurrentThread 再调（FCL 同款写法）。
-    if (pojav_environ->method_onGrabStateChanged != NULL) {
-        JavaVM* dalvikJvm = pojav_environ->dalvikJavaVMPtr;
+    pojav_environ->isGrabbing = grabbing;
+    if (pojav_environ->isUseStackQueueCall) {
+        // A late menu MOVE must not be delivered as the first look event.
+        // cLast is the last position visible to the game, including its own warps.
+        pojav_environ->cursorX = pojav_environ->cLastX;
+        pojav_environ->cursorY = pojav_environ->cLastY;
+        pojav_environ->shouldUpdateMouse = false;
+    }
+    pthread_mutex_unlock(&cursorLock);
+
+    JavaVM* dalvikJvm = pojav_environ->dalvikJavaVMPtr;
+    if (dalvikJvm && pojav_environ->bridgeClazz && pojav_environ->method_onGrabStateChanged) {
         JNIEnv* dalvikEnv = NULL;
         jboolean needDetach = JNI_FALSE;
         jint envResult = (*dalvikJvm)->GetEnv(dalvikJvm, (void**) &dalvikEnv, JNI_VERSION_1_4);
@@ -540,14 +598,17 @@ JNIEXPORT void JNICALL Java_org_lwjgl_glfw_CallbackBridge_nativeSetGrabbing(JNIE
                 (*dalvikEnv)->ExceptionClear(dalvikEnv);
             }
         }
-        if (needDetach) {
+        if (needDetach && envResult == JNI_OK) {
             (*dalvikJvm)->DetachCurrentThread(dalvikJvm);
         }
     }
 }
 
 JNIEXPORT jboolean JNICALL Java_org_lwjgl_glfw_CallbackBridge_nativeIsGrabbing(JNIEnv* env, jclass clazz) {
-    return pojav_environ->isGrabbing;
+    pthread_mutex_lock(&cursorLock);
+    jboolean value = pojav_environ->isGrabbing;
+    pthread_mutex_unlock(&cursorLock);
+    return value;
 }
 
 /**
@@ -563,8 +624,8 @@ JNIEXPORT jboolean JNICALL Java_org_lwjgl_glfw_CallbackBridge_nativeIsGrabbing(J
  * <p>这里清的是 QCL 侧真正在用的两份按下表（都在 pojav_environ 里，
  * 由 nativeInitGLFWNativeBridge 从游戏侧 jar 的静态字段取到）：
  * <ul>
- *   <li>{@code keyDownBuffer}：318 字节，索引 = 键码（对齐 FCL 的 memset 长度）</li>
- *   <li>{@code mouseDownBuffer}：8 字节，索引 = 鼠标键</li>
+ *   <li>{@code keyDownBuffer}：按实际容量</li>
+ *   <li>{@code mouseDownBuffer}：按实际容量</li>
  * </ul>
  *
  * <p>★ Java 侧由 {@code CallbackBridge.resetInputState()} 调用，
@@ -575,10 +636,10 @@ JNIEXPORT void JNICALL Java_org_lwjgl_glfw_CallbackBridge_nativeResetInputState(
         return;
     }
     if (pojav_environ->keyDownBuffer != NULL) {
-        memset(pojav_environ->keyDownBuffer, 0, 318);
+        memset(pojav_environ->keyDownBuffer, 0, pojav_environ->keyDownBytes);
     }
     if (pojav_environ->mouseDownBuffer != NULL) {
-        memset(pojav_environ->mouseDownBuffer, 0, 8);
+        memset(pojav_environ->mouseDownBuffer, 0, pojav_environ->mouseDownBytes);
     }
     __android_log_print(ANDROID_LOG_INFO, "QCL_INPUT",
                         "nativeResetInputState: keyDownBuffer/mouseDownBuffer 已清零");
@@ -615,53 +676,57 @@ JNIEXPORT void JNICALL Java_org_lwjgl_glfw_CallbackBridge_nativeSendCursorEnter(
     }
 }
 */
-JNIEXPORT void JNICALL Java_org_lwjgl_glfw_CallbackBridge_nativeSendCursorPos(JNIEnv* env, jclass clazz, jfloat x, jfloat y) {
-#ifdef DEBUG
-    LOGD("Sending cursor position \n");
-#endif
-    if (pojav_environ->GLFW_invoke_CursorPos && pojav_environ->isInputReady) {
-#ifdef DEBUG
-        LOGD("pojav_environ->GLFW_invoke_CursorPos && isInputReady \n");
-#endif
-        if (!pojav_environ->isCursorEntered) {
-            if (pojav_environ->GLFW_invoke_CursorEnter) {
-                pojav_environ->isCursorEntered = true;
-                if (pojav_environ->isUseStackQueueCall) {
-                    sendData(EVENT_TYPE_CURSOR_ENTER, 1, 0, 0, 0);
-                } else {
-                    pojav_environ->GLFW_invoke_CursorEnter((void*) pojav_environ->showingWindow, 1);
-                }
-            } else if (pojav_environ->isGrabbing) {
-                // Some Minecraft versions does not use GLFWCursorEnterCallback
-                // This is a smart check, as Minecraft will not in grab mode if already not.
-                pojav_environ->isCursorEntered = true;
-            }
-        }
+// In direct mode LWJGLX subtracts lastPhysicalX/Y, NOT the window centre.
+// In queued mode Minecraft may call glfwSetCursorPos before OR after grabbing.
+// Only the bridge knows that game's actual origin. Keep it in double precision.
+static void sendCursorMotion(double x, double y, bool relative) {
+    if (!isfinite(x) || !isfinite(y) || !pojav_environ->isInputReady ||
+            !pojav_environ->GLFW_invoke_CursorPos) return;
 
-        if (!pojav_environ->isUseStackQueueCall) {
-            if (getenv("QCL_DBG_INPUT")) {
-                __android_log_print(ANDROID_LOG_INFO, "QCL_INPUT",
-                    "sendCursorPos x=%.2f y=%.2f | invoke_CursorPos=%p window=%p",
-                    (double) x, (double) y,
-                    (void*) pojav_environ->GLFW_invoke_CursorPos,
-                    (void*) pojav_environ->showingWindow);
-            }
-            pojav_environ->GLFW_invoke_CursorPos((void*) pojav_environ->showingWindow, (double) (x), (double) (y));
-        } else {
-            // ★★★ 2026-09-19 修复「1.20.6 转视角迟钝/极难转动」（b1.7.3 同机丝滑）：
-            //   严格对齐 FCL FCL/src/main/jni/input_bridge_v3.c:567-573 —— 队列模式**纯赋值绝对坐标**。
-            //   原 QCL 私货：isGrabbing 时写 grabCursorX（`grabCursorX += x - lastCursorX` 从 0 累积的
-            //   相对位移），poke 给 MC 的位置序列是「0 起步的累积值」，而 MC 的 MouseHandler 用
-            //   屏幕中心作初始基准算 delta → delta 整体错乱（首帧就是 -中心X 的巨大跳变）→
-            //   表现为「视角极难转动 / 怎么滑都转不动」。
-            //   低版本（b1.7.3 <21）走直接回调分支传原始绝对坐标，所以同机丝滑 —— 与用户观察一致。
-            pojav_environ->cursorX = x;
-            pojav_environ->cursorY = y;
-        }
-        
-        lastCursorX = x;
-        lastCursorY = y;
+    pthread_mutex_lock(&cursorLock);
+    if ((pojav_environ->isGrabbing == JNI_TRUE) != relative) {
+        pthread_mutex_unlock(&cursorLock);
+        return; // UI handler has not yet seen a mode change.
     }
+    if (relative) {
+        x += pojav_environ->cursorX;
+        y += pojav_environ->cursorY;
+    }
+    pojav_environ->cursorX = x;
+    pojav_environ->cursorY = y;
+    const bool queued = pojav_environ->isUseStackQueueCall;
+    if (!queued) {
+        pojav_environ->cLastX = x;
+        pojav_environ->cLastY = y;
+    }
+    pthread_mutex_unlock(&cursorLock);
+
+    if (!pojav_environ->isCursorEntered) {
+        if (pojav_environ->GLFW_invoke_CursorEnter) {
+            pojav_environ->isCursorEntered = true;
+            if (queued) sendData(EVENT_TYPE_CURSOR_ENTER, 1, 0, 0, 0);
+            else pojav_environ->GLFW_invoke_CursorEnter((void*) pojav_environ->showingWindow, 1);
+        } else if (relative) {
+            pojav_environ->isCursorEntered = true;
+        }
+    }
+    if (!queued) {
+        if (getenv("QCL_DBG_INPUT")) {
+            __android_log_print(ANDROID_LOG_INFO, "QCL_INPUT",
+                    "cursor %s x=%.2f y=%.2f", relative ? "look" : "menu", x, y);
+        }
+        pojav_environ->GLFW_invoke_CursorPos((void*) pojav_environ->showingWindow, x, y);
+    }
+}
+
+JNIEXPORT void JNICALL Java_org_lwjgl_glfw_CallbackBridge_nativeSendCursorPos(
+        JNIEnv* env, jclass clazz, jfloat x, jfloat y) {
+    sendCursorMotion(x, y, false);
+}
+
+JNIEXPORT void JNICALL Java_org_lwjgl_glfw_CallbackBridge_nativeSendCursorDelta(
+        JNIEnv* env, jclass clazz, jfloat dx, jfloat dy) {
+    sendCursorMotion(dx, dy, true);
 }
 
 JNIEXPORT void JNICALL Java_org_lwjgl_glfw_CallbackBridge_nativeSendKey(JNIEnv* env, jclass clazz, jint key, jint scancode, jint action, jint mods) {
@@ -706,28 +771,21 @@ JNIEXPORT void JNICALL Java_org_lwjgl_glfw_CallbackBridge_nativeSendScreenSize(J
     // 而 egl_bridge.c 写 pojav_environ->savedWidth、pojavStartPumping 读
     // pojav_environ->savedWidth 做 monitor size 上报，于是屏幕尺寸永远对不上。
     // 对齐 FCL/.../jni/input_bridge_v3.c:640-641，统一写结构体。
+    if (width <= 0 || height <= 0) return;
+    pthread_mutex_lock(&cursorLock);
     pojav_environ->savedWidth = width;
     pojav_environ->savedHeight = height;
-    
-    if (pojav_environ->isInputReady) {
-        if (pojav_environ->GLFW_invoke_FramebufferSize) {
-            if (pojav_environ->isUseStackQueueCall) {
-                sendData(EVENT_TYPE_FRAMEBUFFER_SIZE, width, height, 0, 0);
-            } else {
-                pojav_environ->GLFW_invoke_FramebufferSize((void*) pojav_environ->showingWindow, width, height);
-            }
-        }
-        
-        if (pojav_environ->GLFW_invoke_WindowSize) {
-            if (pojav_environ->isUseStackQueueCall) {
-                sendData(EVENT_TYPE_WINDOW_SIZE, width, height, 0, 0);
-            } else {
-                pojav_environ->GLFW_invoke_WindowSize((void*) pojav_environ->showingWindow, width, height);
-            }
-        }
-    }
-    
-    // return (isInputReady && (pojav_environ->GLFW_invoke_FramebufferSize || pojav_environ->GLFW_invoke_WindowSize));
+    const bool queued = pojav_environ->isUseStackQueueCall;
+    const bool ready = pojav_environ->isInputReady;
+    // internalWindowSizeChanged in both GLFW jars invokes BOTH callbacks.
+    // One coherent, coalesced size replaces the two unhandled event types.
+    if (ready && queued) pojav_environ->shouldUpdateMonitorSize = true;
+    pthread_mutex_unlock(&cursorLock);
+    if (!ready || queued) return;
+    if (pojav_environ->GLFW_invoke_FramebufferSize)
+        pojav_environ->GLFW_invoke_FramebufferSize((void*) pojav_environ->showingWindow, width, height);
+    if (pojav_environ->GLFW_invoke_WindowSize)
+        pojav_environ->GLFW_invoke_WindowSize((void*) pojav_environ->showingWindow, width, height);
 }
 
 JNIEXPORT void JNICALL Java_org_lwjgl_glfw_CallbackBridge_nativeSendScroll(JNIEnv* env, jclass clazz, jdouble xoffset, jdouble yoffset) {
@@ -751,16 +809,9 @@ JNIEXPORT void JNICALL Java_org_lwjgl_glfw_CallbackBridge_nativeSetWindowAttrib(
         return;
     }
 
-    jclass glfwClazz = (*runtimeJNIEnvPtr_JRE)->FindClass(runtimeJNIEnvPtr_JRE, "org/lwjgl/glfw/GLFW");
-    assert(glfwClazz != NULL);
-    jmethodID glfwMethod = (*runtimeJNIEnvPtr_JRE)->GetStaticMethodID(runtimeJNIEnvPtr_JRE, glfwClazz, "glfwSetWindowAttrib", "(JII)V");
-    assert(glfwMethod != NULL);
-
-    (*runtimeJNIEnvPtr_JRE)->CallStaticVoidMethod(
-        runtimeJNIEnvPtr_JRE,
-        glfwClazz, glfwMethod,
-        (jlong) pojav_environ->showingWindow, attrib, value
-    );
+    // This runs on Android's UI thread. Do not use a JNIEnv from the game's JVM
+    // here. Deliver on its own pump thread, using the class cached at startup.
+    sendData(EVENT_TYPE_WINDOW_ATTRIB, attrib, value, 0, 0);
 }
 
 JNIEXPORT void JNICALL
@@ -777,27 +828,67 @@ Java_org_lwjgl_glfw_CallbackBridge_setClass(JNIEnv *env, jclass clazz) {
  * -> "A required function is missing: pojavPumpEvents" -> GLFW 初始化失败。
  */
 
+static JNIEnv *currentGameEnv(void) {
+    JNIEnv *env = NULL;
+    JavaVM *vm = pojav_environ->runtimeJavaVMPtr;
+    if (vm == NULL || !pojav_environ->vmGlfwClass ||
+        (*vm)->GetEnv(vm, (void **) &env, JNI_VERSION_1_4) != JNI_OK) return NULL;
+    return env;
+}
+
+// The pump processes many events inside one native call. A failed window
+// notification must be reported and cleared before dispatching another one.
+static void checkWindowCallback(JNIEnv *env) {
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionDescribe(env);
+        (*env)->ExceptionClear(env);
+    }
+}
+
 void updateWindowSize(void *window) {
-    (*pojav_environ->glfwThreadVmEnv)->CallStaticVoidMethod(
-            pojav_environ->glfwThreadVmEnv, pojav_environ->vmGlfwClass,
-            pojav_environ->method_internalWindowSizeChanged, (jlong) window);
+    JNIEnv *env = currentGameEnv();
+    if (env && pojav_environ->method_internalWindowSizeChanged) {
+        (*env)->CallStaticVoidMethod(env, pojav_environ->vmGlfwClass,
+                  pojav_environ->method_internalWindowSizeChanged, (jlong) window);
+        checkWindowCallback(env);
+    }
+}
+
+static void updateWindowAttrib(void *window, int attrib, int value) {
+    if ((long) window != pojav_environ->showingWindow) return;
+    JNIEnv *env = currentGameEnv();
+    if (env && pojav_environ->method_glftSetWindowAttrib) {
+        (*env)->CallStaticVoidMethod(env, pojav_environ->vmGlfwClass,
+                  pojav_environ->method_glftSetWindowAttrib, (jlong) window, attrib, value);
+        checkWindowCallback(env);
+    }
 }
 
 void pojavPumpEvents(void *window) {
-    if (pojav_environ->shouldUpdateMouse) {
-        pojav_environ->GLFW_invoke_CursorPos(window, floor(pojav_environ->cursorX),
-                                             floor(pojav_environ->cursorY));
+    pthread_mutex_lock(&cursorLock);
+    bool move = pojav_environ->shouldUpdateMouse && pojav_environ->GLFW_invoke_CursorPos;
+    double x = pojav_environ->frameCursorX, y = pojav_environ->frameCursorY;
+    if (move) {
+        // A frame may be cancelled between StartPumping and the first window.
+        // Only a delivered pair may serve as the next relative origin.
+        pojav_environ->cLastX = x;
+        pojav_environ->cLastY = y;
     }
-    if (pojav_environ->shouldUpdateMonitorSize) {
-        updateWindowSize(window);
+    pthread_mutex_unlock(&cursorLock);
+    if (move) {
+        // Preserve fractional input (especially negative subpixel motion).
+        pojav_environ->GLFW_invoke_CursorPos(window, x, y);
     }
+    if (pojav_environ->monitorSizeConsumed) updateWindowSize(window);
 
     size_t index = pojav_environ->outEventIndex;
-    size_t targetIndex = pojav_environ->outTargetIndex;
-
-    while (targetIndex != index) {
+    // When all slots are filled, begin == end. Always consume the snapshot count.
+    for (size_t remaining = pojav_environ->inEventCount; remaining != 0; --remaining) {
         GLFWInputEvent event = pojav_environ->events[index];
         switch (event.type) {
+            case EVENT_TYPE_WINDOW_ATTRIB:
+                updateWindowAttrib(window, event.i1, event.i2);
+                break;
             case EVENT_TYPE_CHAR:
                 if (pojav_environ->GLFW_invoke_Char)
                     pojav_environ->GLFW_invoke_Char(window, event.i1);
@@ -842,26 +933,38 @@ void pojavStartPumping() {
     size_t counter = atomic_load_explicit(&pojav_environ->eventCounter, memory_order_acquire);
     size_t index = pojav_environ->outEventIndex;
 
-    unsigned targetIndex = index + counter;
-    if (targetIndex >= EVENT_WINDOW_SIZE)
-        targetIndex -= EVENT_WINDOW_SIZE;
+    size_t targetIndex = (index + counter) % EVENT_WINDOW_SIZE;
 
     // Only accessed by one unique thread, no need to atomic store
     pojav_environ->inEventCount = counter;
     pojav_environ->outTargetIndex = targetIndex;
 
     //PumpEvents is called for every window, so this logic should be there in order to correctly distribute events to all windows.
-    if ((pojav_environ->cLastX != pojav_environ->cursorX ||
-         pojav_environ->cLastY != pojav_environ->cursorY) && pojav_environ->GLFW_invoke_CursorPos) {
-        pojav_environ->cLastX = pojav_environ->cursorX;
-        pojav_environ->cLastY = pojav_environ->cursorY;
-        pojav_environ->shouldUpdateMouse = true;
+    pthread_mutex_lock(&cursorLock);
+    pojav_environ->shouldUpdateMouse = pojav_environ->isUseStackQueueCall &&
+            pojav_environ->GLFW_invoke_CursorPos &&
+            (pojav_environ->cLastX != pojav_environ->cursorX ||
+             pojav_environ->cLastY != pojav_environ->cursorY);
+    if (pojav_environ->shouldUpdateMouse) {
+        pojav_environ->frameCursorX = pojav_environ->cursorX;
+        pojav_environ->frameCursorY = pojav_environ->cursorY;
     }
-    if (pojav_environ->shouldUpdateMonitorSize) {
-        // Perform a monitor size update here to avoid doing it on every single window
-        updateMonitorSize(pojav_environ->savedWidth, pojav_environ->savedHeight);
-        // Mark the monitor size as consumed (since GLFW was made aware of it)
-        pojav_environ->monitorSizeConsumed = true;
+    int width = pojav_environ->savedWidth, height = pojav_environ->savedHeight;
+    pojav_environ->monitorSizeConsumed = pojav_environ->shouldUpdateMonitorSize;
+    pojav_environ->shouldUpdateMonitorSize = false;
+    pthread_mutex_unlock(&cursorLock);
+    if (pojav_environ->monitorSizeConsumed) {
+        JNIEnv *env = currentGameEnv();
+        if (env && pojav_environ->method_internalChangeMonitorSize) {
+            (*env)->CallStaticVoidMethod(env, pojav_environ->vmGlfwClass,
+                      pojav_environ->method_internalChangeMonitorSize, width, height);
+            checkWindowCallback(env);
+        } else {
+            pojav_environ->monitorSizeConsumed = false;
+            pthread_mutex_lock(&cursorLock);
+            pojav_environ->shouldUpdateMonitorSize = true;
+            pthread_mutex_unlock(&cursorLock);
+        }
     }
 }
 
@@ -871,16 +974,13 @@ void pojavStopPumping() {
 
     // New events may have arrived while pumping, so remove only the difference before the start and end of execution
     atomic_fetch_sub_explicit(&pojav_environ->eventCounter, pojav_environ->inEventCount,
-                              memory_order_acquire);
-    // Make sure the next frame won't send mouse or monitor updates if it's unnecessary
+                              memory_order_release);
+    pojav_environ->inEventCount = 0;
+    pthread_mutex_lock(&cursorLock);
     pojav_environ->shouldUpdateMouse = false;
-    // Only reset the update flag if the monitor size was consumed by pojavStartPumping. This
-    // will delay the update to next frame if it had occured between pojavStartPumping and pojavStopPumping,
-    // but it's better than not having it apply at all
-    if (pojav_environ->shouldUpdateMonitorSize && pojav_environ->monitorSizeConsumed) {
-        pojav_environ->shouldUpdateMonitorSize = false;
-        pojav_environ->monitorSizeConsumed = false;
-    }
+    pthread_mutex_unlock(&cursorLock);
+    // A resize queued during the pump belongs to the next frame.
+    pojav_environ->monitorSizeConsumed = false;
 }
 
 /*
@@ -894,36 +994,68 @@ void pojavStopPumping() {
  *   （手柄/SDL 的 JNI 符号 FCL 虽有，但 QCL Java 侧无对应 native 声明、零引用，不搬。）
  */
 
+static void readCursor(double *x, double *y) {
+    pthread_mutex_lock(&cursorLock);
+    if (x) *x = pojav_environ->cursorX;
+    if (y) *y = pojav_environ->cursorY;
+    pthread_mutex_unlock(&cursorLock);
+}
+
+// The bundled wrappers pass the buffer itself, not an address adjusted by
+// its current position. Respect buffer position, capacity and optional nulls.
+static double *cursorOutput(JNIEnv *env, jobject buffer) {
+    if (!buffer || (*env)->ExceptionCheck(env)) return NULL;
+    jlong capacity = (*env)->GetDirectBufferCapacity(env, buffer);
+    if (capacity <= 0) return NULL;
+    jclass cls = (*env)->GetObjectClass(env, buffer);
+    if (!cls) return NULL;
+    jmethodID position = (*env)->GetMethodID(env, cls, "position", "()I");
+    (*env)->DeleteLocalRef(env, cls);
+    if (!position) return NULL;
+    jint index = (*env)->CallIntMethod(env, buffer, position);
+    if ((*env)->ExceptionCheck(env) || index < 0 || index >= capacity) return NULL;
+    double *base = (*env)->GetDirectBufferAddress(env, buffer);
+    return base ? base + index : NULL;
+}
+
 JNIEXPORT void JNICALL
 Java_org_lwjgl_glfw_GLFW_nglfwGetCursorPos(JNIEnv *env, __attribute__((unused)) jclass clazz,
                                            __attribute__((unused)) jlong window, jobject xpos,
                                            jobject ypos) {
-    *(double *) (*env)->GetDirectBufferAddress(env, xpos) = pojav_environ->cursorX;
-    *(double *) (*env)->GetDirectBufferAddress(env, ypos) = pojav_environ->cursorY;
+    double *x = cursorOutput(env, xpos);
+    double *y = cursorOutput(env, ypos);
+    readCursor(x, y);
 }
 
 JNIEXPORT void JNICALL
 JavaCritical_org_lwjgl_glfw_GLFW_nglfwGetCursorPosA(__attribute__((unused)) jlong window,
                                                     jint lengthx, jdouble *xpos, jint lengthy,
                                                     jdouble *ypos) {
-    *xpos = pojav_environ->cursorX;
-    *ypos = pojav_environ->cursorY;
+    readCursor(lengthx > 0 ? xpos : NULL, lengthy > 0 ? ypos : NULL);
 }
 
 JNIEXPORT void JNICALL
 Java_org_lwjgl_glfw_GLFW_nglfwGetCursorPosA(JNIEnv *env, __attribute__((unused)) jclass clazz,
                                             __attribute__((unused)) jlong window,
                                             jdoubleArray xpos, jdoubleArray ypos) {
-    (*env)->SetDoubleArrayRegion(env, xpos, 0, 1, &pojav_environ->cursorX);
-    (*env)->SetDoubleArrayRegion(env, ypos, 0, 1, &pojav_environ->cursorY);
+    double x, y;
+    readCursor(&x, &y);
+    if (xpos && (*env)->GetArrayLength(env, xpos) > 0)
+        (*env)->SetDoubleArrayRegion(env, xpos, 0, 1, &x);
+    if (ypos && (*env)->GetArrayLength(env, ypos) > 0)
+        (*env)->SetDoubleArrayRegion(env, ypos, 0, 1, &y);
 }
 
 JNIEXPORT void JNICALL
 JavaCritical_org_lwjgl_glfw_GLFW_glfwSetCursorPos(__attribute__((unused)) jlong window,
                                                   jdouble xpos,
                                                   jdouble ypos) {
+    if (!isfinite(xpos) || !isfinite(ypos)) return;
+    pthread_mutex_lock(&cursorLock);
     pojav_environ->cLastX = pojav_environ->cursorX = xpos;
     pojav_environ->cLastY = pojav_environ->cursorY = ypos;
+    pojav_environ->shouldUpdateMouse = false;
+    pthread_mutex_unlock(&cursorLock);
 }
 
 JNIEXPORT void JNICALL

@@ -26,7 +26,6 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.os.Handler;
-import android.util.Log;
 import android.view.MotionEvent;
 import android.view.View;
 import com.qcl.launcher.control.InputBridge;
@@ -37,7 +36,8 @@ import com.qcl.launcher.utils.io.SocketServer;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetSocketAddress;
-import java.util.Objects;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import com.qcl.launcher.R;
 @SuppressLint(value={"ViewConstructor"})
@@ -53,47 +53,27 @@ extends View {
     private final int screenHeight;
     private final MenuHelper menuHelper;
     private final Bitmap bitmap;
-    private float startCursorX;
-    private float startCursorY;
-    private float downX;
-    private float downY;
-    private float initialX;
-    private float initialY;
-    // ★ 09-20 照搬 FCL：逐帧位移累积用（FCL 里是每帧把 downX/downY 推进到当前点）
-    private float lastMoveX;
-    private float lastMoveY;
-    private long downTime;
-    private int pointerID;
     private final Handler handler = new Handler();
-    private final Runnable runnable = new Runnable(){
+    private final Rect source = new Rect(), target = new Rect();
+    private final Paint cursorPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private SocketServer rayServer;
+    private ExecutorService rayRequests;
 
-        @Override
-        public void run() {
-            if (((TouchPad)TouchPad.this).menuHelper.gameMenuSetting.enableTouch) {
-                if (Objects.equals(TouchPad.this.rayTraceResultType, TouchPad.RAYTRACE_RESULT_TYPE_BLOCK)) {
-                    InputBridge.sendMouseEvent(TouchPad.this.launcher, 0, true);
-                } else if (Objects.equals(TouchPad.this.rayTraceResultType, TouchPad.RAYTRACE_RESULT_TYPE_ENTITY) || Objects.equals(TouchPad.this.rayTraceResultType, TouchPad.RAYTRACE_RESULT_TYPE_MISS)) {
-                    InputBridge.sendMouseEvent(TouchPad.this.launcher, 1, true);
-                } else {
-                    if (((TouchPad)TouchPad.this).menuHelper.gameMenuSetting.touchMode == 0) {
-                        InputBridge.sendMouseEvent(TouchPad.this.launcher, 0, true);
-                    }
-                    if (((TouchPad)TouchPad.this).menuHelper.gameMenuSetting.touchMode == 1) {
-                        InputBridge.sendMouseEvent(TouchPad.this.launcher, 1, true);
-                    }
-                }
-            }
-        }
-    };
-    private final Handler throwHandler = new Handler();
-    private final Runnable throwRunnable = new Runnable(){
-
-        @Override
-        public void run() {
-            InputBridge.sendEvent(TouchPad.this.launcher, 81, true);
-            InputBridge.sendEvent(TouchPad.this.launcher, 81, false);
-        }
-    };
+    // The primary finger owns taps, a held mouse button or a hotbar key.
+    // A second, look-only pointer has an independent baseline and no timer.
+    // Neither role migrates to an arbitrary remaining pointer on UP.
+    private int aimID = -1;
+    private float aimX, aimY;
+    private boolean actionOnly, holdPending;
+    private long actionStamp;
+    private int pointerID = -1;
+    private int heldButton = -1, heldSlot = -1;
+    private float initialX, initialY, lastMoveX, lastMoveY;
+    private long downTime;
+    private boolean grabbed, directMenu, lookAllowed, moved;
+    private final Runnable menuPress = this::beginMenuPress;
+    private final Runnable hold = this::beginHold;
+    private final Runnable drop = this::dropItem;
 
     public TouchPad(Context context, int launcher, int screenWidth, int screenHeight, MenuHelper menuHelper) {
         super(context);
@@ -101,274 +81,305 @@ extends View {
         this.screenWidth = screenWidth;
         this.screenHeight = screenHeight;
         this.menuHelper = menuHelper;
-        SocketServer server = new SocketServer("127.0.0.1", 2332, (server1, msg) -> {
-            this.handleRayTraceResult(msg);
-            Log.i((String)"ReceiveRaytraceResultType", (String)Long.toString(System.currentTimeMillis()));
-        });
-        server.start();
         this.bitmap = BitmapFactory.decodeResource((Resources)this.getContext().getResources(), (int)R.drawable.ic_cursor);
     }
 
-    private void handleRayTraceResult(String msg) {
-        switch (msg) {
-            case "MISS": 
-            case "BLOCK": 
-            case "ENTITY": {
-                this.rayTraceResultType = msg;
-                break;
-            }
-            default: {
-                this.rayTraceResultType = RAYTRACE_RESULT_TYPE_UNKNOWN;
-            }
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        if (rayServer == null) {
+            rayServer = new SocketServer("127.0.0.1", 2332, (server, msg) -> {
+                if (server == rayServer) rayTraceResultType = msg;
+            });
+            rayServer.start();
         }
     }
 
+    @Override
+    protected void onDetachedFromWindow() {
+        dispose();
+        super.onDetachedFromWindow();
+    }
+
+    public void dispose() {
+        cancelGesture();
+        if (rayServer != null) {
+            rayServer.stop();
+            rayServer = null;
+        }
+        if (rayRequests != null) {
+            rayRequests.shutdownNow();
+            rayRequests = null;
+        }
+    }
+
+    private void requestTarget() {
+        rayTraceResultType = RAYTRACE_RESULT_TYPE_UNKNOWN;
+        if (rayRequests == null) rayRequests = Executors.newSingleThreadExecutor();
+        rayRequests.execute(() -> {
+            try (DatagramSocket socket = new DatagramSocket()) {
+                socket.connect(new InetSocketAddress("127.0.0.1", 2333));
+                byte[] bytes = "refresh".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+                socket.send(new DatagramPacket(bytes, bytes.length));
+            } catch (java.io.IOException ignored) {
+                // Versions without the ray-trace helper use the configured touch mode.
+            }
+        });
+    }
+
+    @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         this.setMeasuredDimension(this.screenWidth, this.screenHeight);
     }
 
-    @SuppressLint(value={"DrawAllocation"})
+    @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        if (this.menuHelper.gameCursorMode == 0) {
-            Rect src = new Rect(0, 0, this.bitmap.getWidth(), this.bitmap.getHeight());
-            Rect dst = new Rect((int)this.menuHelper.cursorX, (int)this.menuHelper.cursorY, (int)this.menuHelper.cursorX + ConvertUtils.dip2px(this.getContext(), this.menuHelper.gameMenuSetting.mouseSize), (int)this.menuHelper.cursorY + ConvertUtils.dip2px(this.getContext(), this.menuHelper.gameMenuSetting.mouseSize));
-            canvas.drawBitmap(this.bitmap, src, dst, new Paint(1));
-        }
-        this.invalidate();
+        if (menuHelper.gameCursorMode != 0 || bitmap == null) return;
+        int x = (int) menuHelper.cursorX, y = (int) menuHelper.cursorY;
+        int side = ConvertUtils.dip2px(getContext(), menuHelper.gameMenuSetting.mouseSize);
+        source.set(0, 0, bitmap.getWidth(), bitmap.getHeight());
+        target.set(x, y, x + side, y + side);
+        canvas.drawBitmap(bitmap, source, target, cursorPaint);
     }
 
-    @SuppressLint(value={"ClickableViewAccessibility"})
-    public boolean onTouchEvent(MotionEvent event) {
-        if (this.menuHelper.gameCursorMode == 1 && event.getActionMasked() == 0) {
-            Log.i((String)"StartGettingRaytraceResultType", (String)Long.toString(System.currentTimeMillis()));
-            new Thread(() -> {
-                try {
-                    DatagramSocket socket = new DatagramSocket();
-                    socket.connect(new InetSocketAddress("127.0.0.1", 2333));
-                    byte[] data = "refresh".getBytes();
-                    DatagramPacket packet = new DatagramPacket(data, data.length);
-                    socket.send(packet);
-                    socket.close();
-                }
-                catch (Exception e) {
-                    e.printStackTrace();
-                }
-            }).start();
+    private int holdButton() {
+        if (RAYTRACE_RESULT_TYPE_BLOCK.equals(rayTraceResultType)) return 0;
+        if (RAYTRACE_RESULT_TYPE_ENTITY.equals(rayTraceResultType)
+                || RAYTRACE_RESULT_TYPE_MISS.equals(rayTraceResultType)) return 1;
+        return menuHelper.gameMenuSetting.touchMode == 0 ? 0 : 1;
+    }
+
+    private void press(int button) {
+        if (heldButton != -1) return;
+        heldButton = button;
+        menuHelper.touches.send(launcher, button, true);
+    }
+
+    private void beginMenuPress() {
+        menuHelper.syncCursorMode();
+        if (pointerID != -1 && !grabbed && directMenu) press(0);
+    }
+
+    private void beginHold() {
+        menuHelper.syncCursorMode();
+        if (!holdPending) return;
+        holdPending = false;
+        if (pointerID != -1 && lookAllowed && menuHelper.gameMenuSetting.enableTouch
+                && menuHelper.touches.allowPadAction(actionStamp)) {
+            press(holdButton());
         }
-        if (event.getActionMasked() == 0) {
-            this.downX = event.getX();
-            this.downY = event.getY();
+    }
+
+    private void dropItem() {
+        menuHelper.syncCursorMode();
+        if (pointerID != -1 && heldSlot != -1) {
+            InputBridge.sendEvent(launcher, 81, true);
+            InputBridge.sendEvent(launcher, 81, false);
         }
-        int guiScale = -1;
-        if (this.menuHelper.gameDir != null) {
-            MCOptionUtils.load(this.menuHelper.gameDir);
-            String str = MCOptionUtils.get("guiScale");
-            guiScale = str == null ? 0 : Integer.parseInt(str);
-            int scale = (int)Math.max(Math.min((float)this.screenWidth * this.menuHelper.scaleFactor / 320.0f, (float)this.screenHeight * this.menuHelper.scaleFactor / 240.0f), 1.0f);
-            if (scale < guiScale || guiScale == 0) {
-                guiScale = scale;
+    }
+
+    /** Releases only input actually issued by this gesture. Safe on repeated CANCELs. */
+    public void cancelGesture() {
+        aimID = -1;
+        releasePrimary();
+    }
+
+    private void releasePrimary() {
+        holdPending = false;
+        actionOnly = false;
+        handler.removeCallbacks(menuPress);
+        handler.removeCallbacks(hold);
+        handler.removeCallbacks(drop);
+        pointerID = -1;
+        int button = heldButton, slot = heldSlot;
+        heldButton = heldSlot = -1;
+        menuHelper.touches.setPadActive(aimID != -1);
+        if (button != -1) menuHelper.touches.send(launcher, button, false);
+        if (slot != -1) InputBridge.sendEvent(launcher, slot, false);
+    }
+
+    // Hit-test once per DOWN, not on every MOVE. A bad guiScale in a modpack
+    // must not crash the input thread or change the target half way through a drag.
+    private int hotbarKey(float x, float y) {
+        float scale = menuHelper.scaleFactor;
+        if (menuHelper.gameDir == null || !Float.isFinite(scale) || scale <= 0) return -1;
+        int max = Math.max(1, (int) Math.min(screenWidth * scale / 320, screenHeight * scale / 240));
+        if (y < screenHeight - 22f * max / scale) return -1;
+        MCOptionUtils.load(menuHelper.gameDir);
+        String raw = MCOptionUtils.get("guiScale");
+        int gui = 0;
+        if (raw != null) {
+            try { gui = Integer.parseInt(raw.trim()); }
+            catch (NumberFormatException ignored) { /* auto */ }
+        }
+        if (gui < 1 || gui > max) gui = max;
+        float unit = gui / scale;
+        float left = screenWidth * .5f - 91 * unit;
+        if (x < left || x > left + 182 * unit || y < screenHeight - 22 * unit) return -1;
+        return 49 + Math.max(0, Math.min(8, (int) ((x - left - unit) / (20 * unit))));
+    }
+
+    private boolean canLook(float x) {
+        return !menuHelper.gameMenuSetting.disableHalfScreen || x > screenWidth * .5f;
+    }
+
+    private void beginPrimary(MotionEvent event, int index, boolean actionOnly) {
+        this.actionOnly = actionOnly;
+        actionStamp = menuHelper.touches.actionStamp();
+        pointerID = event.getPointerId(index);
+        downTime = event.getEventTime();
+        initialX = lastMoveX = event.getX(index);
+        initialY = lastMoveY = event.getY(index);
+        moved = false;
+        grabbed = menuHelper.gameCursorMode == 1;
+        directMenu = !grabbed && menuHelper.gameMenuSetting.mouseMode == 0;
+        lookAllowed = grabbed && canLook(initialX);
+        if (grabbed) {
+            heldSlot = hotbarKey(initialX, initialY);
+            if (heldSlot != -1) {
+                InputBridge.sendEvent(launcher, heldSlot, true);
+                handler.postDelayed(drop, 800L);
+            } else if (lookAllowed) {
+                menuHelper.touches.setPadActive(true);
+                if (menuHelper.gameMenuSetting.enableTouch && menuHelper.touches.allowPadAction(actionStamp)) {
+                    requestTarget();
+                    holdPending = true;
+                    handler.postDelayed(hold, 400L);
+                }
             }
+        } else if (directMenu) {
+            InputBridge.setMenuPointer(menuHelper, initialX, initialY);
+            invalidate();
+            if (launcher == 2) handler.postDelayed(menuPress, 20L);
+            else press(0);
         }
-        int inventoryWidth = 0;
-        int inventoryHeight = 0;
-        int slotWidth = 0;
-        if (guiScale != -1) {
-            inventoryWidth = (int)((float)(182 * guiScale) / this.menuHelper.scaleFactor);
-            inventoryHeight = (int)((float)(22 * guiScale) / this.menuHelper.scaleFactor);
-            slotWidth = (int)((float)(20 * guiScale) / this.menuHelper.scaleFactor);
-        }
-        if (this.menuHelper.gameCursorMode == 1 && this.downX >= (float)(this.getWidth() / 2 - inventoryWidth / 2) && this.downX <= (float)(this.getWidth() / 2 + inventoryWidth / 2) && this.downY >= (float)(this.getHeight() - inventoryHeight)) {
-            int start = this.getWidth() / 2 - inventoryWidth / 2;
-            switch (event.getActionMasked()) {
-                case 0: {
-                    this.initialX = event.getX();
-                    this.initialY = event.getY();
-                    this.downTime = System.currentTimeMillis();
-                    if (event.getX() <= (float)(start + slotWidth)) {
-                        InputBridge.sendEvent(this.launcher, 49, true);
-                    }
-                    if (event.getX() > (float)(start + slotWidth) && event.getX() <= (float)(start + 2 * slotWidth)) {
-                        InputBridge.sendEvent(this.launcher, 50, true);
-                    }
-                    if (event.getX() > (float)(start + 2 * slotWidth) && event.getX() <= (float)(start + 3 * slotWidth)) {
-                        InputBridge.sendEvent(this.launcher, 51, true);
-                    }
-                    if (event.getX() > (float)(start + 3 * slotWidth) && event.getX() <= (float)(start + 4 * slotWidth)) {
-                        InputBridge.sendEvent(this.launcher, 52, true);
-                    }
-                    if (event.getX() > (float)(start + 4 * slotWidth) && event.getX() <= (float)(start + 5 * slotWidth)) {
-                        InputBridge.sendEvent(this.launcher, 53, true);
-                    }
-                    if (event.getX() > (float)(start + 5 * slotWidth) && event.getX() <= (float)(start + 6 * slotWidth)) {
-                        InputBridge.sendEvent(this.launcher, 54, true);
-                    }
-                    if (event.getX() > (float)(start + 6 * slotWidth) && event.getX() <= (float)(start + 7 * slotWidth)) {
-                        InputBridge.sendEvent(this.launcher, 55, true);
-                    }
-                    if (event.getX() > (float)(start + 7 * slotWidth) && event.getX() <= (float)(start + 8 * slotWidth)) {
-                        InputBridge.sendEvent(this.launcher, 56, true);
-                    }
-                    if (event.getX() > (float)(start + 8 * slotWidth)) {
-                        InputBridge.sendEvent(this.launcher, 57, true);
-                    }
-                    this.throwHandler.postDelayed(this.throwRunnable, 800L);
-                    break;
-                }
-                case 2: {
-                    if (!(Math.abs(event.getX() - this.initialX) > 1.0f) && !(Math.abs(event.getY() - this.initialY) > 1.0f) || System.currentTimeMillis() - this.downTime >= 800L) break;
-                    this.throwHandler.removeCallbacks(this.throwRunnable);
-                    break;
-                }
-                case 1: {
-                    this.throwHandler.removeCallbacks(this.throwRunnable);
-                    InputBridge.sendEvent(this.launcher, 49, false);
-                    InputBridge.sendEvent(this.launcher, 50, false);
-                    InputBridge.sendEvent(this.launcher, 51, false);
-                    InputBridge.sendEvent(this.launcher, 52, false);
-                    InputBridge.sendEvent(this.launcher, 53, false);
-                    InputBridge.sendEvent(this.launcher, 54, false);
-                    InputBridge.sendEvent(this.launcher, 55, false);
-                    InputBridge.sendEvent(this.launcher, 56, false);
-                    InputBridge.sendEvent(this.launcher, 57, false);
-                }
+    }
+
+    private void startAim(int id, float x, float y) {
+        aimID = id;
+        aimX = x;
+        aimY = y;
+        menuHelper.touches.setPadActive(true);
+    }
+
+    private void moveAim(MotionEvent e, int index) {
+        float x = e.getX(index), y = e.getY(index);
+        InputBridge.moveCamera(menuHelper, x - aimX, y - aimY);
+        aimX = x;
+        aimY = y;
+    }
+
+    private void addFinger(MotionEvent e) {
+        if (!grabbed || (pointerID == -1 && aimID == -1)) return;
+        int index = e.getActionIndex();
+        float x = e.getX(index), y = e.getY(index);
+        if (!canLook(x)) return;
+        if (aimID != -1) {
+            // The dig finger may be put back down while a swipe continues.
+            if (pointerID == -1 && menuHelper.gameMenuSetting.enableTouch) {
+                beginPrimary(e, index, true);
             }
+            return;
+        }
+        if (heldSlot != -1 || !lookAllowed || heldButton != -1 || actionOnly ||
+                (holdPending && menuHelper.touches.allowPadAction(actionStamp))) {
+            // The action finger may wobble while the other finger aims.
+            // It remains an action finger even if the aim finger lifts first.
+            actionOnly = true;
+            startAim(e.getPointerId(index), x, y);
+        } else if (menuHelper.gameMenuSetting.enableTouch &&
+                menuHelper.touches.allowPadAction(actionStamp)) {
+            // Already swiping: preserve that pointer and its last position.
+            // A new stationary contact can start mining but never clicks on UP.
+            startAim(pointerID, lastMoveX, lastMoveY);
+            releasePrimary();
+            beginPrimary(e, index, true);
+        }
+    }
+
+    private void move(float x, float y) {
+        if (actionOnly && heldSlot == -1) return;
+        float dx = x - lastMoveX, dy = y - lastMoveY;
+        lastMoveX = x;
+        lastMoveY = y;
+        if (Math.abs(x - initialX) > 1 || Math.abs(y - initialY) > 1) {
+            handler.removeCallbacks(drop);
+        }
+        if (Math.abs(x - initialX) > 6 || Math.abs(y - initialY) > 6) {
+            holdPending = false;
+            handler.removeCallbacks(hold);
+        }
+        if (Math.abs(x - initialX) > 10 || Math.abs(y - initialY) > 10) moved = true;
+        if (heldSlot != -1) return;
+        if (grabbed) {
+            if (lookAllowed) InputBridge.moveCamera(menuHelper, dx, dy);
         } else {
-            if (this.menuHelper.gameMenuSetting.mouseMode == 0 && this.menuHelper.gameCursorMode == 0) {
-                this.menuHelper.cursorX = event.getX();
-                this.menuHelper.cursorY = event.getY();
-                // ★★★ 1.4.3（视角偏移·开局那一下）：
-                //   无标题界面版本（Classic 全系 + Indev 早于 20100131 的构建）进游戏后**先加载**，
-                //   这期间 QCL 仍是「光标模式」，而游戏那边已经开始画世界；此时投绝对坐标会被游戏
-                //   当成视角位移 → **开局第一次滑动视角一次性大偏**。实测窗口 ≈ 首帧后 2.7 秒
-                //   （日志：enableCursor → 首帧 → 2.7s 后游戏自己 disableCursor）。
-                //   这些版本在世界出现前没有任何需要鼠标的 GUI，所以这段窗口里**不投坐标是安全的**；
-                //   pointerX/Y 一并冻结在「上次真正投出去的值」，这样首次 grab 推送时与游戏内位置
-                //   连续，不会产生第二个跳变。（cursorX/Y 照常更新，屏幕上的光标仍然跟手。）
-                if (!org.lwjgl.glfw.CallbackBridge.shouldSuppressPointer()) {
-                    this.menuHelper.pointerX = event.getX();
-                    this.menuHelper.pointerY = event.getY();
-                    InputBridge.setPointer(this.launcher, (int)event.getX(), (int)event.getY());
+            float speed = menuHelper.gameMenuSetting.mouseSpeed;
+            InputBridge.setMenuPointer(menuHelper, directMenu ? x : menuHelper.cursorX + dx * speed,
+                    directMenu ? y : menuHelper.cursorY + dy * speed);
+            invalidate();
+        }
+    }
+
+    private void finish(MotionEvent event, int index) {
+        float x = event.getX(index), y = event.getY(index);
+        boolean tap = !actionOnly && (!grabbed || menuHelper.touches.allowPadAction(actionStamp))
+                && heldSlot == -1 && !moved && heldButton == -1
+                && event.getEventTime() - downTime <= 200L
+                && Math.abs(x - initialX) <= 10 && Math.abs(y - initialY) <= 10;
+        // Some devices deliver the final displacement only in UP. Use only
+        // the residual, never the whole distance since DOWN a second time.
+        if ((directMenu || !tap) && (x != lastMoveX || y != lastMoveY)) move(x, y);
+        if (directMenu) {
+            // UP can arrive before the 20 ms task. Emit one balanced click,
+            // never a release followed by a delayed press.
+            if (heldButton == -1) beginMenuPress();
+        } else if (tap && !grabbed) {
+            InputBridge.setMenuPointer(menuHelper, menuHelper.cursorX, menuHelper.cursorY);
+            press(0);
+        } else if (tap && lookAllowed && menuHelper.gameMenuSetting.enableTouch
+                && menuHelper.touches.allowPadAction(actionStamp)) {
+            press(1 - holdButton());
+        }
+        releasePrimary();
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    @Override
+    public boolean onTouchEvent(MotionEvent event) {
+        if (menuHelper.editMode) {
+            cancelGesture();
+            return true;
+        }
+        menuHelper.syncCursorMode();
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_CANCEL) {
+            cancelGesture();
+        } else if (action == MotionEvent.ACTION_DOWN) {
+            cancelGesture();
+            beginPrimary(event, event.getActionIndex(), false);
+        } else if (action == MotionEvent.ACTION_POINTER_DOWN) {
+            addFinger(event);
+        } else if (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_UP
+                || action == MotionEvent.ACTION_POINTER_UP) {
+            int lifted = action == MotionEvent.ACTION_MOVE ? -1 : event.getPointerId(event.getActionIndex());
+            if (aimID != -1) {
+                int i = event.findPointerIndex(aimID);
+                if (i >= 0) moveAim(event, i);
+                if (i < 0 || lifted == aimID) {
+                    aimID = -1;
+                    menuHelper.touches.setPadActive(false);
                 }
             }
-            switch (event.getActionMasked()) {
-                case 0: {
-                    this.initialX = event.getX();
-                    this.initialY = event.getY();
-                    this.lastMoveX = event.getX();
-                    this.lastMoveY = event.getY();
-                    this.downTime = System.currentTimeMillis();
-                    this.pointerID = event.getPointerId(event.getActionIndex());
-                    if (this.menuHelper.gameMenuSetting.mouseMode == 1 && this.menuHelper.gameCursorMode == 0) {
-                        this.startCursorX = this.menuHelper.cursorX;
-                        this.startCursorY = this.menuHelper.cursorY;
-                    }
-                    if (this.menuHelper.gameCursorMode == 1 && (!this.menuHelper.gameMenuSetting.disableHalfScreen || this.initialX > (float)(this.screenWidth >> 1))) {
-                        this.handler.postDelayed(this.runnable, 400L);
-                    }
-                    if (this.menuHelper.gameMenuSetting.mouseMode != 0 || this.menuHelper.gameCursorMode != 0) break;
-                    if (this.launcher == 1) {
-                        InputBridge.sendMouseEvent(this.launcher, 0, true);
-                    }
-                    if (this.launcher != 2) break;
-                    new Handler().postDelayed(() -> InputBridge.sendMouseEvent(this.launcher, 0, true), 20L);
-                    break;
-                }
-                case 2: {
-                    if (this.menuHelper.gameMenuSetting.mouseMode == 1 && this.menuHelper.gameCursorMode == 0) {
-                        float targetX = this.startCursorX + (event.getX() - this.initialX) * this.menuHelper.gameMenuSetting.mouseSpeed < 0.0f ? 0.0f : (this.startCursorX + (event.getX() - this.initialX) * this.menuHelper.gameMenuSetting.mouseSpeed > (float)this.screenWidth ? (float)this.screenWidth : this.startCursorX + (event.getX() - this.initialX) * this.menuHelper.gameMenuSetting.mouseSpeed);
-                        float targetY = this.startCursorY + (event.getY() - this.initialY) * this.menuHelper.gameMenuSetting.mouseSpeed < 0.0f ? 0.0f : (this.startCursorY + (event.getY() - this.initialY) * this.menuHelper.gameMenuSetting.mouseSpeed > (float)this.screenHeight ? (float)this.screenHeight : this.startCursorY + (event.getY() - this.initialY) * this.menuHelper.gameMenuSetting.mouseSpeed);
-                        this.menuHelper.cursorX = targetX;
-                        this.menuHelper.cursorY = targetY;
-                        // ★ 1.4.3：与 mouseMode==0 分支同样的护栏（无标题界面版本在首次 grab 前不投坐标）。
-                        if (!org.lwjgl.glfw.CallbackBridge.shouldSuppressPointer()) {
-                            this.menuHelper.pointerX = targetX;
-                            this.menuHelper.pointerY = targetY;
-                            // FCL 同款：不乘 scaleFactor（FCL TouchPad 第193行 setPointer(targetX, targetY, POINTER_ID)）
-                            InputBridge.setPointer(this.launcher, (int)targetX, (int)targetY);
-                        }
-                    }
-                    if (this.menuHelper.gameCursorMode != 1 || this.menuHelper.gameMenuSetting.disableHalfScreen && !(this.initialX > (float)(this.screenWidth >> 1)) || event.getPointerId(event.getActionIndex()) != this.pointerID) break;
-                    // ★★★ 2026-09-20 完全照搬 FCL TouchPad.onTouchEvent 的 grab 分支（FCL 第226-251行）：
-                    //   FCL 用「本帧点 − 上一帧点」得到位移，累加到 DOWN 时记下的基准（getPointerX），
-                    //   再 setPointer 投递**累积后的绝对坐标**；每帧把基准推进到当前点。
-                    //   QCL 原实现调 viewManager.setGamePointer("1", true, dx, dy)，而该函数在
-                    //   hold=true（手指还按着）时**直接 return，pointerX 永不推进** → 每次都拿同一个
-                    //   旧 pointerX 加上「从 initialX 起算的绝对位移」重复投递 → MC 侧算出的 delta
-                    //   恒定不变 → 视角纹丝不动（实测：滑动 800px 画面完全没变；且因为乘了
-                    //   scaleFactor，投递值高达 3057 远超屏宽 1600，坐标完全离谱）。
-                    int movePointerIndex = event.findPointerIndex(this.pointerID);
-                    if (movePointerIndex != -1) {
-                        float newX = event.getX(movePointerIndex);
-                        float newY = event.getY(movePointerIndex);
-                        float moveDeltaX = (newX - this.lastMoveX) * this.menuHelper.gameMenuSetting.mouseSpeed;
-                        float moveDeltaY = (newY - this.lastMoveY) * this.menuHelper.gameMenuSetting.mouseSpeed;
-                        this.menuHelper.pointerX += moveDeltaX;
-                        this.menuHelper.pointerY += moveDeltaY;
-                        this.menuHelper.currentX = this.menuHelper.pointerX;
-                        this.menuHelper.currentY = this.menuHelper.pointerY;
-                        this.lastMoveX = newX;
-                        this.lastMoveY = newY;
-                        // FCL 直接传未缩放坐标（gameMenu.getInput().setPointer(initialX + deltaX, ...)）
-                        InputBridge.setPointer(this.launcher,
-                                (int) this.menuHelper.pointerX,
-                                (int) this.menuHelper.pointerY);
-                    }
-                    if (!(Math.abs(event.getX() - this.initialX) > 1.0f) && !(Math.abs(event.getY() - this.initialY) > 1.0f) || System.currentTimeMillis() - this.downTime >= 400L) break;
-                    this.handler.removeCallbacks(this.runnable);
-                    break;
-                }
-                case 1: 
-                case 3: 
-                case 6: {
-                    if (this.menuHelper.gameMenuSetting.mouseMode == 0 && this.menuHelper.gameCursorMode == 0) {
-                        InputBridge.sendMouseEvent(this.launcher, 0, false);
-                    }
-                    if (event.getPointerId(event.getActionIndex()) != this.pointerID) break;
-                    if (this.menuHelper.gameCursorMode == 1 && event.getPointerId(event.getActionIndex()) == this.pointerID && (!this.menuHelper.gameMenuSetting.disableHalfScreen || this.initialX > (float)(this.screenWidth >> 1))) {
-                        // ★ 09-20：抬手时**不再**调 setGamePointer 累加位移 —— 位移已在 ACTION_MOVE 里
-                        //   逐帧累积并投递完毕；这里重复投递会让视角在松手瞬间多跳一段。
-                        this.handler.removeCallbacks(this.runnable);
-                        if (Objects.equals(this.rayTraceResultType, RAYTRACE_RESULT_TYPE_BLOCK)) {
-                            InputBridge.sendMouseEvent(this.launcher, 0, false);
-                        } else if (Objects.equals(this.rayTraceResultType, RAYTRACE_RESULT_TYPE_ENTITY) || Objects.equals(this.rayTraceResultType, RAYTRACE_RESULT_TYPE_MISS)) {
-                            InputBridge.sendMouseEvent(this.launcher, 1, false);
-                        } else {
-                            if (this.menuHelper.gameMenuSetting.touchMode == 0) {
-                                InputBridge.sendMouseEvent(this.launcher, 0, false);
-                            }
-                            if (this.menuHelper.gameMenuSetting.touchMode == 1) {
-                                InputBridge.sendMouseEvent(this.launcher, 1, false);
-                            }
-                        }
-                    }
-                    if (System.currentTimeMillis() - this.downTime > 200L || !(Math.abs(event.getX() - this.initialX) <= 10.0f) || !(Math.abs(event.getY() - this.initialY) <= 10.0f)) break;
-                    if (this.menuHelper.gameMenuSetting.mouseMode == 1 && this.menuHelper.gameCursorMode == 0) {
-                        InputBridge.sendMouseEvent(this.launcher, 0, true);
-                        InputBridge.sendMouseEvent(this.launcher, 0, false);
-                    }
-                    if (this.menuHelper.gameCursorMode != 1 || event.getPointerId(event.getActionIndex()) != this.pointerID || this.menuHelper.gameMenuSetting.disableHalfScreen && !(this.initialX > (float)(this.screenWidth >> 1)) || !this.menuHelper.gameMenuSetting.enableTouch) break;
-                    if (Objects.equals(this.rayTraceResultType, RAYTRACE_RESULT_TYPE_BLOCK)) {
-                        InputBridge.sendMouseEvent(this.launcher, 1, true);
-                        InputBridge.sendMouseEvent(this.launcher, 1, false);
-                        break;
-                    }
-                    if (Objects.equals(this.rayTraceResultType, RAYTRACE_RESULT_TYPE_ENTITY) || Objects.equals(this.rayTraceResultType, RAYTRACE_RESULT_TYPE_MISS)) {
-                        InputBridge.sendMouseEvent(this.launcher, 0, true);
-                        InputBridge.sendMouseEvent(this.launcher, 0, false);
-                        break;
-                    }
-                    if (this.menuHelper.gameMenuSetting.touchMode == 0) {
-                        InputBridge.sendMouseEvent(this.launcher, 1, true);
-                        InputBridge.sendMouseEvent(this.launcher, 1, false);
-                    }
-                    if (this.menuHelper.gameMenuSetting.touchMode != 1) break;
-                    InputBridge.sendMouseEvent(this.launcher, 0, true);
-                    InputBridge.sendMouseEvent(this.launcher, 0, false);
-                }
+            if (pointerID != -1) {
+                int i = event.findPointerIndex(pointerID);
+                if (i < 0) releasePrimary();
+                else if (lifted == pointerID) finish(event, i);
+                else if (action == MotionEvent.ACTION_MOVE) move(event.getX(i), event.getY(i));
             }
+            if (action == MotionEvent.ACTION_UP) cancelGesture();
         }
         return true;
     }
 }
-

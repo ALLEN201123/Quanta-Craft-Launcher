@@ -86,7 +86,14 @@ struct pojav_environ_s {
     ADD_CALLBACK_WWIN(WindowSize);
 
 #undef ADD_CALLBACK_WWIN
+    // Snapshot for the current pump. cLast stays at the last delivered position.
+    double frameCursorX, frameCursorY;
+    size_t keyDownBytes, mouseDownBytes;
 };
 extern struct pojav_environ_s *pojav_environ;
+
+// GLFW and SDL share the same cursor transition and Android notification.
+void qclSetGrabState(jboolean grabbing);
+bool qclConsumeSdlGrabEcho(jboolean requested);
 
 #endif //POJAVLAUNCHER_ENVIRON_H

@@ -18,7 +18,12 @@ public class CallbackBridge {
      */
     private static int sMouseButtonState = 0;
 
-    private static volatile boolean isGrabbing = false;
+    // Identity changes on a real edge, even for menu -> game -> menu in one UI frame.
+    public static final class GrabState {
+        public final boolean grabbed;
+        private GrabState(boolean grabbed) { this.grabbed = grabbed; }
+    }
+    private static volatile GrabState state = new GrabState(false);
     /** push 通道是否已经收到过回调；没收到则退回 native 轮询（兜底）。 */
     private static volatile boolean grabStatePushed = false;
     /** 是否曾经收到过游戏的 grab=true —— 收到之后就不再抑制绝对光标推送。 */
@@ -32,7 +37,6 @@ public class CallbackBridge {
      * 它只会损失这段时间的鼠标（约 20 秒）就会自动恢复，绝不会整局都推不动光标。
      */
     private static final long SUPPRESS_MAX_MS = 20000L;
-    private static long lastGrabTime = System.currentTimeMillis();
     public static final int ANDROID_TYPE_GRAB_STATE = 0;
     public static final int CLIPBOARD_COPY = 2000;
     public static final int CLIPBOARD_PASTE = 2001;
@@ -41,10 +45,9 @@ public class CallbackBridge {
     public static volatile int windowHeight;
     public static volatile int physicalWidth;
     public static volatile int physicalHeight;
-    public static float mouseX;
-    public static float mouseY;
+    // Last absolute menu position, never a look accumulator or a NaN sentinel.
+    private static float mouseX, mouseY;
     public static StringBuilder DEBUG_STRING;
-    private static boolean threadAttached;
     public static volatile boolean holdingAlt;
     public static volatile boolean holdingCapslock;
     public static volatile boolean holdingCtrl;
@@ -61,77 +64,40 @@ public class CallbackBridge {
         CallbackBridge.sendMouseKeycode(button, CallbackBridge.getCurrentMods(), isDown);
     }
 
+    private static float inside(float v, int extent) {
+        return extent > 0 ? Math.max(0, Math.min(v, extent - 1f)) : v;
+    }
+
+    /** Menu coordinates only, in game-window pixels. */
     public static boolean sendCursorPos(float x, float y) {
-        DEBUG_STRING.append("CursorPos=").append(x).append(", ").append(y).append("\n");
-        // ★★★★★ 1.5.8 修「第一次进世界转视角，视角大片移一下，之后正常」。
-        //
-        //   原来：float dx = x - mouseX; 而 mouseX 初始值 0、且全工程只有这里赋值
-        //   ⇒ 第一次滑动的 dx = x - 0 = 整个屏幕宽度（上千像素）
-        //   ⇒ 游戏视角瞬间甩一大截（正好就是你描述的现象）。
-        //
-        //   现在：mouseX 被 onGrabStateChanged 重成 Float.NaN（哨兵）。
-        //   第一次 sendCursorPos 见到 NaN ⇒ 当前位置直接当基准、delta 记 0 ⇒ 不甩。
-        if (Float.isNaN(mouseX) || Float.isNaN(mouseY)) {
-            mouseX = x;
-            mouseY = y;
-            CallbackBridge.nativeSendCursorPos(mouseX, mouseY);
-            if (!SdlBridge.getSdlEnabled()) {
-                return true;
-            }
-            try {
-                org.libsdl.app.SDLActivity.onNativeMouse(0, android.view.MotionEvent.ACTION_MOVE,
-                        mouseX, mouseY, false);
-            } catch (Throwable ignored) {
-            }
-            return true;
+        if (!Float.isFinite(x) || !Float.isFinite(y) || isGrabbing() || shouldSuppressPointer()) {
+            return false;
         }
-        float dx = x - mouseX;
-        float dy = y - mouseY;
-        mouseX = x;
-        mouseY = y;
-        CallbackBridge.nativeSendCursorPos(mouseX, mouseY);
-        // ★★★★★ 2026-10-11 修「MC 26.4 能进主菜单但按钮点不动」——**SDL 输入双路**。
-        //
-        //   根因（子代理逐文件对照 FCL 查出，证据：`git log --all -S onNativeMouse` 为空）：
-        //     MC 26.3+ 用 SDL3 窗口后端，它**只从 SDL 事件队列取输入**
-        //     （SDL_PollEvent）。而 QCL 的输入出口**只有 GLFW 一条**：
-        //       TouchPad → InputBridge → CallbackBridge.nativeSend* →
-        //       input_bridge_v3.c 的 pojav_environ 队列 → 只有 pojavPumpEvents() 消费，
-        //       而它内部是 GLFW_invoke_CursorPos / GLFW_invoke_MouseButton。
-        //     SDL 版 MC **不调用任何 GLFW 函数** ⇒ 队列永远没人读 ⇒ 点击全部丢失。
-        //     渲染不受影响（SDL surface 走 egl_bridge 另一条路）⇒ 完美对应
-        //     「画面正常、按钮点不动」。
-        //   ★ 这不是 1.5.0 改坏的 —— 这段代码 QCL **从来没有过**（1.4.8 也没有），
-        //     是「还原被误删的 SDL3 Hook」让 26.4 第一次能进主菜单，才把这个老缺口暴露出来。
-        //
-        //   修法：投射一份到 SDL（FCL 同款）。闸门必须是 SdlBridge.getSdlEnabled()
-        //   —— 它只在 SDL_Init 握手完成后为 true；**不能**用
-        //   SDLActivity.getSDLSurface() != null，因为 PojavMinecraftActivity 对
-        //   **所有版本**都无条件调 prepareSurface（非 SDL 版本也会成立）⇒ 会对
-        //   未初始化的 SDL 调 native 而崩。
-        if (!SdlBridge.getSdlEnabled()) {
-            return true;
+        mouseX = inside(x, windowWidth);
+        mouseY = inside(y, windowHeight);
+        nativeSendCursorPos(mouseX, mouseY);
+        if (SdlBridge.getSdlEnabled() && !isGrabbing()) {
+            SDLActivity.onNativeMouse(0, MotionEvent.ACTION_MOVE, mouseX, mouseY, false);
         }
-        try {
-            if (CallbackBridge.isGrabbing()) {
-                // 锁指针（游戏内视角）→ 报**相对增量**
-                SDLActivity.onNativeMouse(0, MotionEvent.ACTION_MOVE, dx, dy, true);
-            } else {
-                // 菜单/未锁定 → 报**绝对坐标**
-                SDLActivity.onNativeMouse(0, MotionEvent.ACTION_MOVE, x, y, false);
-            }
-        } catch (Throwable ignored) {
+        return true;
+    }
+
+    /** No conversion from a finger's absolute position, including on the first MOVE. */
+    public static boolean sendCursorDelta(float dx, float dy) {
+        if (!Float.isFinite(dx) || !Float.isFinite(dy) || !isGrabbing()) return false;
+        if (dx == 0f && dy == 0f) return true;
+        nativeSendCursorDelta(dx, dy);
+        if (SdlBridge.getSdlEnabled() && isGrabbing()) {
+            SDLActivity.onNativeMouse(0, MotionEvent.ACTION_MOVE, dx, dy, true);
         }
         return true;
     }
 
     public static void sendPrepareGrabInitialPos() {
-        DEBUG_STRING.append("Prepare set grab initial posititon: ignored");
+        // Kept for compatibility. Only the game can warp the native cursor.
     }
 
-
     public static void sendKeycode(int keycode, char keychar, int scancode, int modifiers, boolean isDown) {
-        DEBUG_STRING.append("KeyCode=").append(keycode).append(", Char=").append(keychar);
         if (keycode != 0) {
             CallbackBridge.nativeSendKey(keycode, scancode, isDown ? 1 : 0, modifiers);
             // ★★★★★ 2026-10-12「SDL 输入双路」第 4 条 —— **虚拟键盘 / 实体键盘**。
@@ -176,9 +142,15 @@ public class CallbackBridge {
         }
     }
 
+    /** Physical keys have already been sent to SDL. Only GLFW needs
+     * a separate text callback, otherwise one E can toggle inventory twice. */
+    public static void sendPhysicalChar(char keychar, int modifiers) {
+        nativeSendCharMods(keychar, modifiers);
+        nativeSendChar(keychar);
+    }
+
     public static void sendChar(char keychar, int modifiers) {
-        CallbackBridge.nativeSendCharMods(keychar, modifiers);
-        CallbackBridge.nativeSendChar(keychar);
+        sendPhysicalChar(keychar, modifiers);
         // ★★★★★ 2026-10-12「SDL 输入双路」第 5 条 —— **文本输入**（聊天框 / 告示牌 / 命名）。
         //   照 FCL 的做法：按下 → 抬起 各报一次，让 SDL 产出对应的文本事件。
         //   ★ 与键码那条一样，这里也**不能透传 char** —— SDL 要的是 Android 键码，
@@ -189,7 +161,11 @@ public class CallbackBridge {
             return;
         }
         try {
-            int code = org.libsdl.app.SdlKeycodeConverter.toAndroidKeycode(keychar);
+            // This converter also accepts special GLFW keys (e.g. 256 = Escape).
+            // Never turn a Unicode character into one. SDL's IME handles non-ASCII.
+            if (keychar < 32 || keychar > 126) return;
+            int code = org.libsdl.app.SdlKeycodeConverter.toAndroidKeycode(
+                    keychar >= 'a' && keychar <= 'z' ? keychar - 'a' + 'A' : keychar);
             if (code == android.view.KeyEvent.KEYCODE_UNKNOWN) {
                 // 中文等非 ASCII：交给系统输入法（SDLInputConnection）那条路，这里跳过
                 return;
@@ -230,7 +206,6 @@ public class CallbackBridge {
     }
 
     public static void sendMouseKeycode(int button, int modifiers, boolean isDown) {
-        DEBUG_STRING.append("MouseKey=").append(button).append(", down=").append(isDown).append("\n");
         CallbackBridge.nativeSendMouseButton(button, isDown ? 1 : 0, modifiers);
         // ★★★★★ 2026-10-11「SDL 输入双路」第 2 条（**这条才是按钮点得动的关键**）：
         //   GLFW 那条已经发了，但 SDL 版 MC（26.3+）只读 SDL 事件队列 ⇒ 必须再投一份。
@@ -268,20 +243,10 @@ public class CallbackBridge {
             sMouseButtonState &= ~aKey;
         }
         try {
-            // ★★★★★ 2026-10-15 **恢复传真实坐标（撤销我把坐标归零的那一版）**。
-            //
-            //   用户实测：「你他妈不传坐标，他妈连那些单人游戏之类的按键都点不动了」
-            //   ⇒ 点击事件**必须**携带坐标，SDL 要靠它定位点击位置。
-            //     传 (0,0) 等于每次都点在屏幕左上角 ⇒ 按钮全部点不中。
-            //
-            //   ★ 结论（试过的三条路都不对，记录下来避免重走）：
-            //     ① `relative=false` + 真实坐标 → 打开背包后点击大偏移
-            //     ② `relative=true`  + 真实坐标 → 随便点就大偏移（更糟）
-            //     ③ `(0,0)`                       → 按钮全部点不动
-            //   ⇒ 只能回到 ①（与 FCL 逐字一致的原样），这是**唯一能点动按钮**的版本。
+            // Button coordinates stay in the window and never carry accumulated look.
             SDLActivity.onNativeMouse(sMouseButtonState,
                     isDown ? MotionEvent.ACTION_DOWN : MotionEvent.ACTION_UP,
-                    mouseX, mouseY, false);
+                    inside(mouseX, windowWidth), inside(mouseY, windowHeight), false);
         } catch (Throwable ignored) {
         }
     }
@@ -292,7 +257,6 @@ public class CallbackBridge {
     }
 
     public static void sendScroll(double xoffset, double yoffset) {
-        DEBUG_STRING.append("ScrollX=").append(xoffset).append(",ScrollY=").append(yoffset);
         CallbackBridge.nativeSendScroll(xoffset, yoffset);
         // ★★★★★ 2026-10-11「SDL 输入双路」第 3 条：滚轮也要投一份给 SDL（26.3+ 只读 SDL 队列）
         if (!SdlBridge.getSdlEnabled()) {
@@ -311,26 +275,26 @@ public class CallbackBridge {
         CallbackBridge.nativeSendScreenSize(w, h);
     }
 
-    /**
-     * 当前抓取状态（= 游戏是否在接管鼠标）。
-     *
-     * ★ 1.4.3 修复：原实现是「每次轮询 native + 250ms 缓存」，导致关掉 ESC 菜单 / 背包之后
-     *   最多 250ms（实测 137~203ms）才切回游戏模式；这段窗口里 TouchPad 仍按**绝对光标**
-     *   处理，于是把光标从「菜单里最后点击的按钮位置」直接搬到你手指落点 → 视角一次性猛偏。
-     *   现在改成两条路：
-     *   · 正常：native 在状态变化时**主动 push**（onGrabStateChanged），这里零延迟返回；
-     *   · 兜底：push 通道没接上时退回轮询 nativeIsGrabbing()，但缓存从 250ms 缩到 16ms（一帧）。
-     */
+    public static GrabState getGrabState() {
+        if (!grabStatePushed) {
+            synchronized (CallbackBridge.class) {
+                if (!grabStatePushed) updateGrabState(nativeIsGrabbing());
+            }
+        }
+        return state;
+    }
+
+    private static void updateGrabState(boolean grabbing) {
+        if (grabbing) grabEverReported = true;
+        if (state.grabbed != grabbing) state = new GrabState(grabbing);
+    }
+
     public static boolean isGrabbing() {
-        if (grabStatePushed) {
-            return isGrabbing;
-        }
-        long currentTime = System.currentTimeMillis();
-        if (currentTime - lastGrabTime > 16L) {
-            isGrabbing = CallbackBridge.nativeIsGrabbing();
-            lastGrabTime = currentTime;
-        }
-        return isGrabbing;
+        return getGrabState().grabbed;
+    }
+
+    public static boolean hasGrabPush() {
+        return grabStatePushed;
     }
 
     /** 抓取状态监听（由 BaseMainActivity 注册）。回调发生在游戏线程，实现方自行切主线程。 */
@@ -340,8 +304,12 @@ public class CallbackBridge {
 
     private static volatile GrabStateListener grabStateListener;
 
-    public static void setGrabStateListener(GrabStateListener listener) {
+    public static synchronized void setGrabStateListener(GrabStateListener listener) {
         grabStateListener = listener;
+    }
+
+    public static synchronized void removeGrabStateListener(GrabStateListener listener) {
+        if (grabStateListener == listener) grabStateListener = null;
     }
 
     /**
@@ -352,6 +320,7 @@ public class CallbackBridge {
      * 而这些版本在世界出现前没有任何需要鼠标的 GUI，所以这段窗口里**不投坐标是安全的**。
      */
     public static void setSuppressPointerUntilFirstGrab(boolean suppress) {
+        grabEverReported = state.grabbed;
         suppressPointerUntilFirstGrab = suppress;
         firstFrameAt = -1L;      // 换版本重新开始计时
     }
@@ -393,27 +362,16 @@ public class CallbackBridge {
      */
     @SuppressWarnings("unused")
     private static void onGrabStateChanged(final boolean grabbing) {
-        isGrabbing = grabbing;
-        grabStatePushed = true;
-        if (grabbing) {
-            grabEverReported = true;   // ★ 1.4.3：一旦报过 grab，就不再抑制绝对光标推送
-            // ★★★★★ 1.5.8：**进入抓取时把光标增量基准清成哨兵**。
-            //
-            //   为什么必须在这里做：grab = 游戏开始接管鼠标/视角。
-            //   此刻 mouseX/mouseY 可能还是 0（刚进世界、或从菜单回到游戏），
-            //   下一次 sendCursorPos 就会算出 dx = x - 0 = 整屏宽度
-            //   ⇒ 视角瞬间甩一大截（用户实测：「第一次进入世界时，转动视角，
-            //     他的视角会大片移一下，然后后面会正常」）。
-            //
-            //   置 NaN 后，sendCursorPos 的哨兵分支会把当前位置直接当基准、
-            //   delta 记 0 —— 只有从**第二次**移动起才产生真正的增量。
-            mouseX = Float.NaN;
-            mouseY = Float.NaN;
+        GrabStateListener listener;
+        synchronized (CallbackBridge.class) {
+            // Competing native producers can finish notifying in reverse order.
+            // The lock is released in qclSetGrabState before calling into Java.
+            if (nativeIsGrabbing() != grabbing) return;
+            updateGrabState(grabbing);
+            grabStatePushed = true;
+            listener = grabStateListener;
         }
-        GrabStateListener listener = grabStateListener;
-        if (listener != null) {
-            listener.onGrabStateChange(grabbing);
-        }
+        if (listener != null) listener.onGrabStateChange(grabbing);
     }
 
     public static int getCurrentMods() {
@@ -471,7 +429,8 @@ public class CallbackBridge {
 
     private static native void nativeSendKey(int var0, int var1, int var2, int var3);
 
-    private static native void nativeSendCursorPos(float var0, float var1);
+    private static native void nativeSendCursorPos(float x, float y);
+    private static native void nativeSendCursorDelta(float dx, float dy);
 
     private static native void nativeSendMouseButton(int var0, int var1, int var2);
 
@@ -535,7 +494,8 @@ public class CallbackBridge {
         }
         if (org.libsdl.app.SdlBridge.getSdlEnabled() && sMouseButtonState != 0) {
             try {
-                SDLActivity.onNativeMouse(0, MotionEvent.ACTION_UP, mouseX, mouseY, false);
+                SDLActivity.onNativeMouse(0, MotionEvent.ACTION_UP,
+                        inside(mouseX, windowWidth), inside(mouseY, windowHeight), false);
             } catch (Throwable ignored) {
             }
         }

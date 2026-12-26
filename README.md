@@ -79,66 +79,31 @@ QCL 自己写的是**窗口 / Surface / EGL 上下文 / 输入桥 / 帧节奏**�
   （详见下文「当前进展（1.7.2）」）。自研渲染器仍然会把这个颜色链路做对，作为长期路线。
   QCL 重新编译了内置的 gl4es 渲染器并修掉了这个 typo。
 
-### 当前进展（1.7.4）—— 微软 AppID 审核合规整改 / Microsoft AppID compliance update
+### 当前进展（1.7.5）：视角与多指操作
 
-#### English (for Microsoft AppID review)
+【QCL 1.7.5】视角与多指操作修复
 
-The 1.7.4 release is a compliance update addressing every review criterion from the Minecraft
-AppID allow-list assessment, and keeps the 1.7.1 restrictions in place:
+• 修复退出 ESC 暂停界面、打开或关闭背包时，镜头突然大幅偏转的问题。
+• 分开挖掘与转向：一指长按挖掘、另一指滑屏时，挖掘指的小幅移动不再叠加到视角。松开转向指后可以继续挖掘。
+• 修正多指换位、摇杆松开、自定义按键连点、实体键盘重复输入和切回游戏时的残留操作。
+• 改进游戏启动、窗口恢复和部分渲染后端的错误处理。
 
-- **Ownership verification before gameplay**: Microsoft account sign-in runs through the official
-  Microsoft chain (OAuth → Xbox Live → XSTS → Minecraft Services doesOwnGame). Minecraft
-  ownership is verified before gameplay. Offline or local-username profiles are not used as an
-  alternative path for users who have not verified ownership (the 1.7.1 restriction is kept).
-- **Authorised authentication & application identity**: no alternative authentication services
-  (such as authlib-injector configurations) are used to bypass authentication, ownership
-  verification, or application-access restrictions; no borrowed application IDs are used
-  (the 1.7.1 restriction is kept). The OAuth client_id is injected at build time
-  (OAuthClient / QCL/build.gradle oauth_api_key, from the OAUTH_API_KEY environment
-  variable or local.properties); no plain-text application identity is kept in the repository.
-- **Player & account information**: we do not collect, expose, or misuse passwords, session
-  tokens, cookies, recovery information, or verification codes. Sign-in is performed on
-  Microsoft's official login page and official token endpoints.
-- **No harmful or abusive activity**: the launcher does not enable account theft, griefing,
-  server crashing, or intentional bypass of security or enforcement controls.
-- **Minecraft intellectual property & cosmetic restrictions**: official capes are not sold or
-  resold, and third-party or custom capes are not provided; capes shown are only those
-  legitimately owned by the signed-in player, obtained through Microsoft's official profile API
-  (api.minecraftservices.com).
-- **Independent third party**: Quanta Craft Launcher is an independent third-party application
-  and is not affiliated with, endorsed by, or authorised by Mojang Studios or Microsoft.
-- **Accurate, reviewable information**: this document and the repository describe the actual
-  application, authentication flow, and functionality.
+选择安装包时，请按设备架构下载。常见 64 位手机选 arm64，64 位 x86 模拟器选 x86_64。
 
-**Changes in 1.7.4**: OAuth client_id injected at build time; 1.7.1 restrictions kept (genuine
-Microsoft sign-in before offline profiles, no alternative authentication services, servers default
-to online mode); the
-1.7.2 colour fix and 1.7.3 download-panel / version-list fixes are kept.
+QCL 1.7.5 — Camera and multitouch fixes
 
-#### 中文
+• Fixed large camera jumps when leaving the pause screen or opening and closing the inventory.
+• Hold to mine with one finger and swipe to look with another. Movement of the mining finger no longer adds to the swipe. Lifting the aiming finger keeps mining active.
+• Fixed pointer reordering, stuck joystick input, repeated custom button presses, duplicate hardware keyboard events and stale gestures after resuming.
+• Improved error handling during startup, surface recreation and renderer initialization.
 
-本版针对 Minecraft AppID allow-list 审核反馈的条目完成整改，并保留 1.7.1 的限制：
+Choose the APK for your device. Most 64-bit phones use arm64. Use x86_64 for a 64-bit x86 emulator.
 
-- **所有权校验**：微软账号登录全程经由微软官方认证链路（OAuth → Xbox Live → XSTS →
-  Minecraft Services 的 doesOwnGame 校验），验证 Minecraft 正版所有权后才允许进入游戏；
-  离线或本地档案不作为未验证所有权用户的替代路径（保留 1.7.1 的限制）。
-- **授权认证与应用标识**：不使用 authlib-injector 等替代认证服务绕过认证、所有权校验或
-  应用访问限制；不借用他人应用 ID（保留 1.7.1 的限制）。OAuth client_id 改为构建期注入
-  （OAuthClient / QCL/build.gradle 的 oauth_api_key，来自环境变量 OAUTH_API_KEY 或
-  local.properties），源码与仓库中不保留明文应用标识。
-- **玩家与账号信息安全**：不收集、不暴露、不滥用密码、会话令牌、Cookie、恢复信息或验证码；
-  登录全程经由微软官方登录页与官方令牌端点完成。
-- **不提供有害或滥用功能**：不启用账号盗用、恶意破坏、压服或绕过安全控制的功能。
-- **尊重 Minecraft 知识产权与外观限制**：不销售、不转售官方披风，不提供第三方或自定义披风；
-  披风仅来自
-  微软官方接口（api.minecraftservices.com）返回的、登录账号本人合法拥有的披风。
-- **明确独立第三方身份**：Quanta Craft Launcher 是独立第三方应用，与 Mojang Studios、Microsoft
-  没有任何关联、背书或官方授权。
-- **信息准确、可审核**：本说明、README 与仓库内容保持一致，描述应用实际的功能与认证流程。
+[下载 1.7.5 / Release](https://github.com/ALLEN201123/Quanta-Craft-Launcher/releases/tag/v1.7.5)
 
-**1.7.4 的变更**：OAuth client_id 改为构建期注入；保留 1.7.1 的限制（先登录微软正版账号
-才能使用离线档案、不提供替代认证服务、开服默认开启正版验证）；保留 1.7.2 的色块修复与
-1.7.3 的下载面板 / 版本列表修复。
+本轮不更改 1.7.4 的账号行为。1.7.4 恢复了离线和第三方账号入口；此前文档中关于保留 1.7.1 账号门禁的描述不准确。测试使用了主机输入回放，不等同于真机实玩。
+
+For local release builds, set QCL_SIGN_STORE (keystore path), QCL_SIGN_STORE_PASS, QCL_SIGN_ALIAS and QCL_SIGN_KEY_PASS in your build environment. Never publish these values.
 
 ### 当前进展（1.7.3）
 
@@ -625,7 +590,7 @@ requestLayout()、最后做动画，首帧就是「6 行 + Show more」。
 **每个版本改了什么，都在 GitHub Releases 里，README 不逐版记录：**
 
 - 全部版本：https://github.com/ALLEN201123/Quanta-Craft-Launcher/releases
-- 当前版本：**1.7.4**（versionCode 376）
+- 当前版本：**1.7.5**（versionCode 377）
 
 > 建议先按下面这张表判断自己关心的问题是在哪一版修的，直接查对应 Release 的说明：
 >

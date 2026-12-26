@@ -23,10 +23,11 @@ android {
         release {
             // QCL is its own product: dedicated key, so it can be installed next to HMCL-PE
             // instead of replacing it.
-            storeFile file("../qcl.keystore")
-            storePassword "qcl123456"
-            keyAlias "qcl"
-            keyPassword "qcl123456"
+            // Provide release signing values locally. Never commit a signing key or its passwords.
+            storeFile file(System.getenv("QCL_SIGN_STORE") ?: "../qcl.keystore")
+            storePassword System.getenv("QCL_SIGN_STORE_PASS")
+            keyAlias System.getenv("QCL_SIGN_ALIAS")
+            keyPassword System.getenv("QCL_SIGN_KEY_PASS")
         }
     }
     
@@ -109,8 +110,8 @@ android {
         //           取消到 0 条时直接拒写 ⇒ 文件保持旧内容 ⇒ 重启全部复活；
         //     根因② 收藏页的 ★ 只传 f.id 一个键，命中不了就一条都删不掉，
         //           但界面照样 rebuild() ⇒ 看起来删掉了、重启又回来。
-        versionCode 376
-        versionName "1.7.4"
+        versionCode 377
+        versionName "1.7.5"
 
         // ★ 1.7.1：微软登录 client_id 改为构建期注入（照 FCL 的做法）：
         //   - 值来源：环境变量 OAUTH_API_KEY 优先，其次根目录 local.properties 的 oauth.api.key
@@ -142,9 +143,9 @@ android {
 
     // ★★★ 对齐 FCL：输出 APK 名带架构标签（FCL 命名 FCL-<type>-<ver>-<abi>.apk），杜绝放错架构。
     //   -Darch=x86_64 → QCL-release-1.1.2-x86_64.apk；-Darch=arm64 → QCL-release-1.1.2-arm64.apk。
-    //   all → -universal：★仅限本地测试，禁止发布！模拟器 ROM（MuMu 等）会把 universal 包强装成
+    //   all → -universal：优先推荐用户下载单架构包。模拟器 ROM（MuMu 等）会把 universal 包强装成
     //   arm64 转译（primaryCpuAbi=arm64-v8a），而 JRE 运行时按物理 CPU 选 x86_64，进程与 JRE 不匹配
-    //   → 游戏进不去（09-19 实锤）。发布一律分架构：模拟器用户拿 x86_64 包，真机用户拿 arm64/arm 包。
+    //   → 游戏进不去（09-19 实锤）。下载时注意：模拟器用户拿 x86_64 包，真机用户拿 arm64/arm 包。
     applicationVariants.all { variant ->
         variant.outputs.all { output ->
             def abiTag = (qclArch == "all") ? "universal" : qclArch

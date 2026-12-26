@@ -6,41 +6,41 @@
 // 反射调用 Java 静态方法 QCLHooks.onExit(int) 通知启动器弹出退出界面，然后终止进程。
 #include "qcl_internal.h"
 #include <jni.h>
-#include <signal.h>
 #include <unistd.h>
 #include <android/log.h>
 #include "environ/environ.h"
 #include "utils.h"
 
-static void hard_kill(void) {
-    killpg(getpgrp(), SIGTERM);
-    _exit(1);
+// QCLHooks is an Android class, not part of the embedded Java game's
+// class path. Keep the ART class from its Java native call; don't try
+// FindClass on an arbitrary atexit thread or against the wrong JavaVM.
+static JavaVM *exitVm;
+static jclass exitClass;
+static jmethodID onExit;
+
+bool qclCacheExitCallback(JNIEnv *env, jclass clazz) {
+    if (exitClass) return true;
+    if (!env || !clazz || (*env)->GetJavaVM(env, &exitVm) != JNI_OK) return false;
+    onExit = (*env)->GetStaticMethodID(env, clazz, "onExit", "(I)V");
+    if (onExit) exitClass = (*env)->NewGlobalRef(env, clazz);
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    return exitClass != NULL;
+}
+
+static void notifyAndroidExit(int code) {
+    if (!exitVm || !exitClass || !onExit) return;
+    JNIEnv *env = get_attached_env(exitVm);
+    if (!env || (*env)->ExceptionCheck(env)) return;
+    (*env)->CallStaticVoidMethod(env, exitClass, onExit, code);
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionDescribe(env);
+        (*env)->ExceptionClear(env);
+    }
 }
 
 _Noreturn void nominal_exit(int code) {
-    JavaVM *jvm = (pojav_environ != NULL) ? pojav_environ->runtimeJavaVMPtr : NULL;
-    if (jvm == NULL && pojav_environ != NULL) jvm = pojav_environ->dalvikJavaVMPtr;
-    if (jvm == NULL) {
-        __android_log_print(ANDROID_LOG_WARN, "qclhooks", "nominal_exit(%d): no JavaVM", code);
-        hard_kill();
-    }
-    JNIEnv *env = get_attached_env(jvm);
-    if (env == NULL) {
-        __android_log_print(ANDROID_LOG_WARN, "qclhooks", "nominal_exit(%d): attach failed", code);
-        hard_kill();
-    }
-    jclass cls = (*env)->FindClass(env, "com/qcl/launcher/launcher/launch/QCLHooks");
-    if (cls == NULL) {
-        (*env)->ExceptionClear(env);
-        __android_log_print(ANDROID_LOG_WARN, "qclhooks", "nominal_exit(%d): QCLHooks not found", code);
-        hard_kill();
-    }
-    jmethodID mid = (*env)->GetStaticMethodID(env, cls, "onExit", "(I)V");
-    if (mid == NULL) {
-        (*env)->ExceptionClear(env);
-        __android_log_print(ANDROID_LOG_WARN, "qclhooks", "nominal_exit(%d): onExit not found", code);
-        hard_kill();
-    }
-    (*env)->CallStaticVoidMethod(env, cls, mid, code);
-    hard_kill();
+    notifyAndroidExit(code);
+    // Terminate only this process; never signal the process group or turn
+    // a normal exit into an unconditional failure code.
+    _exit(code);
 }

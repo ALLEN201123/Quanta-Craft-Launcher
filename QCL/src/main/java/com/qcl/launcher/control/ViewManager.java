@@ -20,6 +20,7 @@ import com.qcl.launcher.launcher.setting.SettingUtils;
 import com.qcl.launcher.launcher.setting.game.GameMenuSetting;
 import java.util.ArrayList;
 import java.util.Iterator;
+import org.lwjgl.glfw.CallbackBridge;
 
 /* loaded from: classes2.dex */
 public class ViewManager implements SensorEventListener {
@@ -35,10 +36,8 @@ public class ViewManager implements SensorEventListener {
     public int screenWidth;
     public Sensor sensor;
     public SensorManager sensorManager;
-    public float timestamp;
+    private long lastSensorNanos;
     public TouchPad touchPad;
-    public float[] angle = new float[3];
-    public String viewMovingType = "0";
 
     @Override // android.hardware.SensorEventListener
     public void onAccuracyChanged(Sensor sensor, int i) {
@@ -49,6 +48,8 @@ public class ViewManager implements SensorEventListener {
         this.activity = activity;
         this.menuHelper = menuHelper;
         this.layoutPanel = layoutPanel;
+        // Let the pad, rocker and custom buttons receive their own DOWN/UP.
+        layoutPanel.setMotionEventSplittingEnabled(true);
         this.launcher = i;
         this.screenWidth = layoutPanel.getWidth();
         this.screenHeight = layoutPanel.getHeight();
@@ -58,7 +59,7 @@ public class ViewManager implements SensorEventListener {
     private void init() {
         SensorManager sensorManager = (SensorManager) this.context.getSystemService("sensor");
         this.sensorManager = sensorManager;
-        this.sensor = sensorManager.getDefaultSensor(4);
+        this.sensor = sensorManager != null ? sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE) : null;
         setSensorEnable(this.menuHelper.gameMenuSetting.enableSensor);
         TouchPad touchPad = new TouchPad(this.context, this.launcher, this.layoutPanel.getWidth(), this.layoutPanel.getHeight(), this.menuHelper);
         this.touchPad = touchPad;
@@ -195,12 +196,15 @@ public class ViewManager implements SensorEventListener {
     }
 
     public void setChildVisibility(String str) {
-        for (int i = 0; i < this.layoutPanel.getChildCount(); i++) {
-            if ((this.layoutPanel.getChildAt(i) instanceof BaseButton) && ((BaseButton) this.layoutPanel.getChildAt(i)).info.child.equals(str)) {
-                ((BaseButton) this.layoutPanel.getChildAt(i)).setIsShowing(!((BaseButton) this.layoutPanel.getChildAt(i)).getIsShowing());
-            }
-            if ((this.layoutPanel.getChildAt(i) instanceof BaseRockerView) && ((BaseRockerView) this.layoutPanel.getChildAt(i)).info.child.equals(str)) {
-                ((BaseRockerView) this.layoutPanel.getChildAt(i)).setIsShowing(!((BaseRockerView) this.layoutPanel.getChildAt(i)).getIsShowing());
+        if (str == null) return;
+        for (int i = 0; i < layoutPanel.getChildCount(); ++i) {
+            View child = layoutPanel.getChildAt(i);
+            if (child instanceof BaseButton) {
+                BaseButton button = (BaseButton) child;
+                if (str.equals(button.info.child)) button.setIsShowing(!button.getIsShowing());
+            } else if (child instanceof BaseRockerView) {
+                BaseRockerView rocker = (BaseRockerView) child;
+                if (str.equals(rocker.info.child)) rocker.setIsShowing(!rocker.getIsShowing());
             }
         }
     }
@@ -215,7 +219,8 @@ public class ViewManager implements SensorEventListener {
 
     public void enableCursor() {
         if (this.touchPad != null) {
-            InputBridge.setPointer(this.launcher, (int) this.menuHelper.cursorX, (int) this.menuHelper.cursorY);
+            // Show the UI cursor without generating a mouse event during ungrab.
+            touchPad.invalidate();
         }
         for (int i = 0; i < this.layoutPanel.getChildCount(); i++) {
             if (this.layoutPanel.getChildAt(i) instanceof BaseButton) {
@@ -228,7 +233,7 @@ public class ViewManager implements SensorEventListener {
     }
 
     public void disableCursor() {
-        this.viewMovingType = "0";
+        if (touchPad != null) touchPad.invalidate();
         for (int i = 0; i < this.layoutPanel.getChildCount(); i++) {
             if (this.layoutPanel.getChildAt(i) instanceof BaseButton) {
                 ((BaseButton) this.layoutPanel.getChildAt(i)).refreshVisibility();
@@ -239,48 +244,51 @@ public class ViewManager implements SensorEventListener {
         }
     }
 
-    public void setSensorEnable(boolean z) {
-        if (z) {
-            this.sensorManager.registerListener(this, this.sensor, 0);
+    public void resetGestures() {
+        lastSensorNanos = 0L;
+        if (touchPad != null) touchPad.cancelGesture();
+        cancelControls();
+    }
+
+    public void dispose() {
+        resetGestures();
+        setSensorEnable(false);
+        if (touchPad != null) touchPad.dispose();
+    }
+
+    private void cancelControls() {
+        if (layoutPanel == null) return;
+        for (int i = 0; i < layoutPanel.getChildCount(); ++i) {
+            View child = layoutPanel.getChildAt(i);
+            if (child instanceof BaseButton) ((BaseButton) child).cancelGesture();
+            if (child instanceof BaseRockerView) ((BaseRockerView) child).cancelGesture();
+        }
+    }
+
+    public void setSensorEnable(boolean enabled) {
+        lastSensorNanos = 0L;
+        if (sensorManager == null || sensor == null) return;
+        if (enabled) sensorManager.registerListener(this, sensor, SensorManager.SENSOR_DELAY_GAME);
+        else sensorManager.unregisterListener(this);
+    }
+
+    @Override
+    public void onSensorChanged(SensorEvent event) {
+        if (!menuHelper.gameMenuSetting.enableSensor || !layoutPanel.hasWindowFocus()) {
+            lastSensorNanos = 0L;
             return;
         }
-        this.sensorManager.unregisterListener(this);
-        if (this.menuHelper.gameCursorMode == 1) {
-            InputBridge.setPointer(this.launcher, (int) this.menuHelper.currentX, (int) this.menuHelper.currentY);
+        menuHelper.syncCursorMode();
+        if (menuHelper.gameCursorMode != 1 || menuHelper.editMode) {
+            lastSensorNanos = 0L;
+            return;
         }
-    }
-
-    public void setGamePointer(String str, boolean z, float f, float f2) {
-        if (this.viewMovingType.equals("0") || this.viewMovingType.equals(str)) {
-            if (!this.menuHelper.gameMenuSetting.enableSensor) {
-                InputBridge.setPointer(this.launcher, (int) (this.menuHelper.pointerX + (this.menuHelper.gameMenuSetting.mouseSpeed * f)), (int) (this.menuHelper.pointerY + (this.menuHelper.gameMenuSetting.mouseSpeed * f2)));
-            }
-            MenuHelper menuHelper = this.menuHelper;
-            menuHelper.currentX = menuHelper.pointerX + (this.menuHelper.gameMenuSetting.mouseSpeed * f);
-            MenuHelper menuHelper2 = this.menuHelper;
-            menuHelper2.currentY = menuHelper2.pointerY + (this.menuHelper.gameMenuSetting.mouseSpeed * f2);
-            this.viewMovingType = str;
-            if (z) {
-                return;
-            }
-            this.menuHelper.pointerX += f * this.menuHelper.gameMenuSetting.mouseSpeed;
-            this.menuHelper.pointerY += f2 * this.menuHelper.gameMenuSetting.mouseSpeed;
-            this.viewMovingType = "0";
-        }
-    }
-
-    @Override // android.hardware.SensorEventListener
-    public void onSensorChanged(SensorEvent sensorEvent) {
-        if (this.menuHelper.gameCursorMode == 1) {
-            if (this.timestamp != 0.0f) {
-                float f = (((float) sensorEvent.timestamp) - this.timestamp) * 1.0E-9f;
-                float[] fArr = this.angle;
-                fArr[0] = fArr[0] + (sensorEvent.values[0] * f);
-                float[] fArr2 = this.angle;
-                fArr2[1] = fArr2[1] + (sensorEvent.values[1] * f);
-                InputBridge.setPointer(this.launcher, (int) (this.menuHelper.currentX - (((float) Math.toDegrees(this.angle[0])) * this.menuHelper.gameMenuSetting.sensitivity)), (int) (this.menuHelper.currentY + (((float) Math.toDegrees(this.angle[1])) * this.menuHelper.gameMenuSetting.sensitivity)));
-            }
-            this.timestamp = (float) sensorEvent.timestamp;
-        }
+        long previous = lastSensorNanos;
+        lastSensorNanos = event.timestamp;
+        long elapsed = event.timestamp - previous;
+        // Never integrate time spent in a menu, asleep or between sensor registrations.
+        if (previous == 0L || elapsed <= 0L || elapsed > 250_000_000L) return;
+        float gain = (float) Math.toDegrees(elapsed * 1e-9) * menuHelper.gameMenuSetting.sensitivity;
+        CallbackBridge.sendCursorDelta(-event.values[0] * gain, event.values[1] * gain);
     }
 }

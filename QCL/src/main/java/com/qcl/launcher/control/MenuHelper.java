@@ -32,6 +32,8 @@
  */
 package com.qcl.launcher.control;
 
+import org.lwjgl.glfw.CallbackBridge;
+
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.Dialog;
@@ -154,10 +156,9 @@ SeekBar.OnSeekBarChangeListener {
     public boolean enterLock;
     public float cursorX;
     public float cursorY;
-    public float pointerX;
-    public float pointerY;
-    public float currentX;
-    public float currentY;
+    private CallbackBridge.GrabState appliedGrab;
+    public long gestureEpoch;
+    public final InputBridge.TouchSession touches = new InputBridge.TouchSession();
 
     public MenuHelper(Context context, AppCompatActivity activity, boolean fullscreen, String gameDir, FrameLayout drawerLayout, final LayoutPanel baseLayout, final boolean editMode, final String currentPattern, int launcher, float scaleFactor) {
         this.context = context;
@@ -190,68 +191,37 @@ SeekBar.OnSeekBarChangeListener {
         }
     }
 
-    public void enableCursor() {
-        this.gameCursorMode = 0;
-        if (this.viewManager != null) {
-            this.viewManager.enableCursor();
+    /** Called on the main thread, including just before dispatch of input.
+     * A DOWN may have reached the UI before its grab notification was handled. */
+    public void syncCursorMode() {
+        if (editMode || launcher != 2) return;
+        CallbackBridge.GrabState next = CallbackBridge.getGrabState();
+        if (next == appliedGrab) return;
+        boolean wasInGame = gameCursorMode == 1;
+        appliedGrab = next;
+        gameCursorMode = next.grabbed ? 1 : 0;
+        resetGestures();
+        if (viewManager != null) {
+            if (next.grabbed) {
+                viewManager.disableCursor();
+            } else {
+                // Only a visible menu gets an absolute cursor. Never move a captured cursor.
+                if (wasInGame) {
+                    cursorX = viewManager.screenWidth * .5f;
+                    cursorY = viewManager.screenHeight * .5f;
+                }
+                viewManager.enableCursor();
+            }
         }
-        if (this.mkManager != null) {
-            this.mkManager.enableCursor();
+        if (mkManager != null) {
+            if (next.grabbed) mkManager.disableCursor();
+            else mkManager.enableCursor();
         }
     }
 
-    public void disableCursor() {
-        this.gameCursorMode = 1;
-        // ★★★★★ 2026-10-15 修「打开背包 → 关闭背包 → 点左键/右键 → 视角大偏移」。
-        //
-        //   用户实测原话：「打开背包，随便点右键或者左键，还是会大偏移」
-        //   「我现在随便点左键，它都会大偏移，根本就不用动的」
-        //
-        //   ★ 根因：**`pointerX/pointerY` 与游戏内光标位置不是同一个坐标系里的值**。
-        //     <pre>
-        //       转视角时： pointerX += 每帧位移     → 一路累加到很大（例如 5000），
-        //                                          且**从来没有被重置过**
-        //       关背包时： MC 把光标**归中**到窗口中心 (1340, 630)
-        //       点击时：   sendMouseKeycode 把 pointerX 派生的 mouseX 作为
-        //                 **绝对位置**送给游戏 ⇒ 游戏看到「光标从 630 瞬移到 5000」
-        //                 ⇒ 相邻帧位置差巨大 ⇒ **视角大偏移**
-        //     </pre>
-        //     ⇒ 偏移**完全来自点击事件**（不用动手指也会偏），因为点击是"投绝对坐标"的时机。
-        //
-        //   ★ 为什么之前几次都没修好：
-        //     · 我只改 `CallbackBridge.mouseX`（没改 `pointerX`）→ 移动路径与点击路径仍不一致；
-        //     · 我改成 `relative=true` / `(0,0)` → 语义错，按钮点不中或偏移更大。
-        //     ⇒ 正确做法是**把三个值一起对齐到"游戏内光标真正所在的位置"**：
-        //       `pointerX/pointerY`（转视角基准）、`currentX/currentY`、`cursorX/cursorY`、
-        //       以及 `CallbackBridge.mouseX/mouseY`（点击基准）—— 全部设成**窗口中心**，
-        //       也就是 MC 归中后的真实光标位置。
-        //
-        //   ★ 与 1.4.3 那次修复的关系：
-        //     1.4.3 反对的是「**把中心推给游戏**」（`InputBridge.setPointer(中心)`），
-        //     因为那会制造一次「按钮位置 → 中心」的人为位移。
-        //     ⇒ 这里**只改内部基准值，不调用 `InputBridge.setPointer`**，
-        //       绝不主动把中心推给游戏；下一次滑动/点击时自然从中心出发，差值为 0。
-        if (this.viewManager != null && this.viewManager.screenWidth > 0) {
-            float cx = this.viewManager.screenWidth * 0.5f;
-            float cy = this.viewManager.screenHeight * 0.5f;
-            this.pointerX = cx;
-            this.pointerY = cy;
-            this.currentX = cx;
-            this.currentY = cy;
-            this.cursorX = cx;
-            this.cursorY = cy;
-            try {
-                org.lwjgl.glfw.CallbackBridge.mouseX = cx;
-                org.lwjgl.glfw.CallbackBridge.mouseY = cy;
-            } catch (Throwable ignored) {
-            }
-        }
-        if (this.viewManager != null) {
-            this.viewManager.disableCursor();
-        }
-        if (this.mkManager != null) {
-            this.mkManager.disableCursor();
-        }
+    public void resetGestures() {
+        gestureEpoch++;
+        if (viewManager != null) viewManager.resetGestures();
     }
 
     public void preInit(LayoutPanel baseLayout, boolean editMode, String currentPattern) {
@@ -451,10 +421,16 @@ SeekBar.OnSeekBarChangeListener {
         this.createPattern.setOnClickListener((View.OnClickListener)this);
         this.createButtonStyle.setOnClickListener((View.OnClickListener)this);
         this.baseLayout.post(() -> {
+            if (this.activity.isFinishing() || this.activity.isDestroyed()) return;
             this.screenWidth = this.baseLayout.getWidth();
             this.screenHeight = this.baseLayout.getHeight();
             this.viewManager = new ViewManager(this.context, (Activity)this.activity, this, this.baseLayout, this.launcher);
             this.mkManager = new MKManager(this);
+            this.cursorX = screenWidth * .5f;
+            this.cursorY = screenHeight * .5f;
+            // A push may have arrived while the layout was still being inflated.
+            appliedGrab = null;
+            syncCursorMode();
             this.checkOpenMenuSetting();
         });
     }
@@ -603,7 +579,9 @@ SeekBar.OnSeekBarChangeListener {
             this.viewManager.hideUI(b);
         }
         if (compoundButton == this.editModeSwitch) {
+            resetGestures();
             this.editMode = b;
+            if (!b) syncCursorMode();
             if (b) {
                 this.editInfo.setEnabled(true);
                 this.manageChild.setEnabled(true);
@@ -954,6 +932,7 @@ SeekBar.OnSeekBarChangeListener {
         }
         if (seekBar == this.mouseSizeSeekbar) {
             this.gameMenuSetting.mouseSize = i;
+            if (viewManager != null && viewManager.touchPad != null) viewManager.touchPad.invalidate();
             this.mouseSizeText.setText((CharSequence)Integer.toString(i));
         }
         GameMenuSetting.saveGameMenuSetting(this.gameMenuSetting);

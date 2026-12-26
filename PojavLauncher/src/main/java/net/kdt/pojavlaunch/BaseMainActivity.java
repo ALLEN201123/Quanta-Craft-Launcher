@@ -3,7 +3,7 @@ package net.kdt.pojavlaunch;
 import android.content.Context;
 import android.graphics.SurfaceTexture;
 import android.os.Handler;
-import android.os.Message;
+import android.os.Looper;
 import android.util.Log;
 import android.view.TextureView;
 import androidx.appcompat.app.AppCompatActivity;
@@ -17,22 +17,29 @@ import org.lwjgl.glfw.CallbackBridge;
 public class BaseMainActivity extends AppCompatActivity implements TextureView.SurfaceTextureListener {
     public static boolean isInputStackCall;
     public TextureView minecraftGLView;
-    volatile boolean mouseMode;
     public PojavCallback pojavCallback;
     public float scaleFactor = 1.0f;
     private boolean picOutputNotified = false;
-    public final Handler mouseModeHandler = new Handler() { // from class: net.kdt.pojavlaunch.BaseMainActivity.1
-        @Override // android.os.Handler
-        public void handleMessage(Message message) {
-            super.handleMessage(message);
-            if (message.what == 0) {
-                BaseMainActivity.this.pojavCallback.onCursorModeChange(0);
-            }
-            if (message.what == 1) {
-                BaseMainActivity.this.pojavCallback.onCursorModeChange(1);
-            }
+    private final Handler mouseModeHandler = new Handler(Looper.getMainLooper());
+    private boolean trackingGrab;
+    private CallbackBridge.GrabState appliedGrab;
+    private final Runnable refreshGrab = this::refreshGrabOnUi;
+    private final CallbackBridge.GrabStateListener grabListener =
+            ignored -> mouseModeHandler.post(refreshGrab);
+
+    private void refreshGrabOnUi() {
+        mouseModeHandler.removeCallbacks(refreshGrab);
+        if (!trackingGrab) return;
+        CallbackBridge.GrabState now = CallbackBridge.getGrabState();
+        if (now != appliedGrab && pojavCallback != null) {
+            appliedGrab = now;
+            // PojavCallback mode 0 means grab; MenuHelper uses the opposite convention.
+            pojavCallback.onCursorModeChange(now.grabbed ? 0 : 1);
         }
-    };
+        if (!CallbackBridge.hasGrabPush()) {
+            mouseModeHandler.postDelayed(refreshGrab, 16L);
+        }
+    }
 
     @Override // android.view.TextureView.SurfaceTextureListener
     public boolean onSurfaceTextureDestroyed(SurfaceTexture surfaceTexture) {
@@ -130,43 +137,21 @@ public class BaseMainActivity extends AppCompatActivity implements TextureView.S
     }
 
     public void startMouseThread() {
-        // ★ 1.4.3：把「抓取状态变化」**直连**到模式切换，不再等 16ms 轮询 + 250ms 缓存。
-        //   原来关掉 ESC 菜单 / 背包后，gameCursorMode 要 137~203ms 才翻到 1，
-        //   这段窗口里的滑动被当成绝对光标移动 → 视角一次性猛偏（实测点按钮路径画面差 50.35）。
-        //   Handler 是主线程创建的，sendEmptyMessage 跨线程安全；mouseMode 同步以免轮询线程重复发。
-        CallbackBridge.setGrabStateListener(grabbing -> {
-            this.mouseMode = grabbing;
-            this.mouseModeHandler.sendEmptyMessage(grabbing ? 0 : 1);
-        });
-        Thread thread = new Thread(new Runnable() { // from class: net.kdt.pojavlaunch.BaseMainActivity$$ExternalSyntheticLambda2
-            @Override // java.lang.Runnable
-            public final void run() {
-                BaseMainActivity.this.m2269lambda$startMouseThread$3$netkdtpojavlaunchBaseMainActivity();
-            }
-        }, "VirtualMouseGrabThread");
-        thread.setPriority(1);
-        thread.setDaemon(true);
-        thread.start();
+        // Surface recreation must not start another immortal polling thread.
+        if (trackingGrab) return;
+        trackingGrab = true;
+        CallbackBridge.setGrabStateListener(grabListener);
+        refreshGrabOnUi();
     }
 
-    /* JADX INFO: Access modifiers changed from: package-private */
-    /* renamed from: lambda$startMouseThread$3$net-kdt-pojavlaunch-BaseMainActivity, reason: not valid java name */
-    public /* synthetic */ void m2269lambda$startMouseThread$3$netkdtpojavlaunchBaseMainActivity() {
-        while (true) {
-            if (!CallbackBridge.isGrabbing() && this.mouseMode) {
-                this.mouseModeHandler.sendEmptyMessage(1);
-                this.mouseMode = false;
-            }
-            if (CallbackBridge.isGrabbing() && !this.mouseMode) {
-                this.mouseModeHandler.sendEmptyMessage(0);
-                this.mouseMode = true;
-            }
-            try {
-                Thread.sleep(16L);
-            } catch (InterruptedException unused) {
-                return;
-            }
+    @Override
+    protected void onDestroy() {
+        if (trackingGrab) {
+            trackingGrab = false;
+            CallbackBridge.removeGrabStateListener(grabListener);
+            mouseModeHandler.removeCallbacks(refreshGrab);
         }
+        super.onDestroy();
     }
 
     /* JADX INFO: Access modifiers changed from: protected */

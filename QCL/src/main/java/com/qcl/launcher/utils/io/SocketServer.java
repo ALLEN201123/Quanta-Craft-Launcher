@@ -57,14 +57,14 @@ public class SocketServer {
     public /* synthetic */ void m621lambda$start$0$comqcllauncherutilsioSocketServer() {
         while (true) {
             try {
+                this.packet.setLength(this.packet.getData().length);
                 this.socket.receive(this.packet);
                 String str = new String(this.packet.getData(), 0, this.packet.getLength());
-                System.out.println(str);
                 Message message = new Message();
                 message.obj = str;
                 this.mHandler.sendMessage(message);
             } catch (IOException e) {
-                e.printStackTrace();
+                if (!this.socket.isClosed()) e.printStackTrace();
                 return;
             }
         }
@@ -77,6 +77,7 @@ public class SocketServer {
     }
 
     public void stop() {
-        this.socket.close();
+        if (this.socket != null) this.socket.close();
+        this.mHandler.removeCallbacksAndMessages(null);
     }
 }

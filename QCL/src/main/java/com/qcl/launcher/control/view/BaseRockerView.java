@@ -61,13 +61,15 @@ extends RockerView {
     private float initialY;
     private float initialPositionX;
     private float initialPositionY;
-    private boolean shiftMode = false;
+    private int directionKeys;
+    private boolean editMoved;
+    private static final int[] DIRECTION_KEYS = {87, 65, 83, 68}; // W A S D
     private boolean isShowing = true;
     private final Paint outlinePaint;
     private final Handler deleteHandler = new Handler();
     private final Runnable deleteRunnable = () -> {
-        Vibrator vibrator = (Vibrator)this.getContext().getSystemService("vibrator");
-        vibrator.vibrate(100L);
+        Vibrator vibrator = (Vibrator) getContext().getSystemService("vibrator");
+        if (vibrator != null) vibrator.vibrate(100L);
         AlertDialog.Builder builder = new AlertDialog.Builder(this.getContext());
         builder.setTitle((CharSequence)this.getContext().getString(R.string.dialog_delete_rocker_title));
         builder.setMessage((CharSequence)this.getContext().getString(R.string.dialog_delete_rocker_content));
@@ -125,7 +127,8 @@ extends RockerView {
                     // ★★★ 2026-09-19：改用屏幕绝对坐标 —— event.getX()/getY() 是「相对本 View」的坐标，
                     //   而拖动时 View 自身跟着手指移动 → 相对坐标差恒 ≈0 → 拖不动/松手被误判成点击
                     //   （回弹原位 + 弹编辑对话框）。与 BaseButton 同一处病根。
-                    this.downTime = System.currentTimeMillis();
+                    editMoved = false;
+                    this.downTime = event.getEventTime();
                     this.initialX = event.getRawX();
                     this.initialY = event.getRawY();
                     this.initialPositionX = this.getX();
@@ -149,7 +152,7 @@ extends RockerView {
                     this.info.yPosition.absolutePosition = ConvertUtils.px2dip(this.getContext(), targetY);
                     this.info.xPosition.percentPosition = maxX > 0f ? targetX / maxX : 0f;
                     this.info.yPosition.percentPosition = maxY > 0f ? targetY / maxY : 0f;
-                    this.saveRockerInfo();
+                    editMoved = true;
                     this.menuHelper.viewManager.layoutPanel.showReference(this.info.positionType, this.getX(), this.getY(), this.getWidth(), this.getHeight());
                     if (Math.abs(dx) > 3.0f || Math.abs(dy) > 3.0f) {
                         this.deleteHandler.removeCallbacks(this.deleteRunnable);
@@ -161,17 +164,29 @@ extends RockerView {
                     this.deleteHandler.removeCallbacks(this.deleteRunnable);
                     float totalDx = Math.abs(event.getRawX() - this.initialX);
                     float totalDy = Math.abs(event.getRawY() - this.initialY);
-                    if (System.currentTimeMillis() - this.downTime <= 200L && totalDx <= 10.0f && totalDy <= 10.0f) {
+                    if (editMoved) saveRockerInfo();
+                    editMoved = false;
+                    if (event.getActionMasked() == MotionEvent.ACTION_UP && event.getEventTime() - downTime <= 200L
+                            && totalDx <= 10.0f && totalDy <= 10.0f) {
                         // 确实是点击（没拖动）→ 位置不动，弹编辑对话框；★ 不再回弹到 initialPosition
                         EditRockerDialog dialog = new EditRockerDialog(this.getContext(), this.menuHelper.viewManager, this.info.pattern, this.info.child, this.screenWidth, this.screenHeight, this, this.menuHelper.fullscreen);
                         dialog.show();
                     }
-                    // 拖动过 → 保持 MOVE 期间写入并保存的新位置
+                    // Persist once per drag, not on every MOVE.
                     this.menuHelper.viewManager.layoutPanel.hideReference();
                 }
             }
+            return true;
         }
+        menuHelper.syncCursorMode();
         return super.onTouchEvent(event);
+    }
+
+    @Override
+    public void cancelGesture() {
+        super.cancelGesture();
+        deleteHandler.removeCallbacks(deleteRunnable);
+        if (directionKeys != 0) getDirectionEvent(Direction.DIRECTION_CENTER);
     }
 
     public void setIsShowing(boolean show) {
@@ -196,6 +211,7 @@ extends RockerView {
         if (this.isShowing && (this.info.showType == 0 || mode == 1 && this.info.showType == 1 || mode == 0 && this.info.showType == 2)) {
             this.setVisibility(0);
         } else {
+            cancelGesture();
             this.setVisibility(4);
         }
     }
@@ -277,76 +293,27 @@ extends RockerView {
     }
 
     public void getDirectionEvent(RockerView.Direction direction) {
-        // ★★★ 1.1.4 修复：双击方向键开启疾跑（shiftMode）后，攻击/短暂松手会让摇杆回中、
-        //   从而发送「松开 WASD」，游戏内疾跑键实际已断，但 shiftMode 还以为是开的（状态不同步）。
-        //   这里在每次方向事件里，只要 shiftMode 仍为 true，就重新按住疾跑键(340)，
-        //   让"锁定疾跑"在攻击/移动后不丢失。
-        if (this.shiftMode) {
-            InputBridge.sendEvent(this.menuHelper.launcher, 340, true);
-        }
+        // Emit edges for keys owned by this rocker only. Sending three
+        // unrelated releases on every direction change breaks other controls.
+        int next;
         switch (direction) {
-            case DIRECTION_CENTER: {
-                InputBridge.sendEvent(this.menuHelper.launcher, 87, false);
-                InputBridge.sendEvent(this.menuHelper.launcher, 65, false);
-                InputBridge.sendEvent(this.menuHelper.launcher, 83, false);
-                InputBridge.sendEvent(this.menuHelper.launcher, 68, false);
-                break;
-            }
-            case DIRECTION_UP: {
-                InputBridge.sendEvent(this.menuHelper.launcher, 87, true);
-                InputBridge.sendEvent(this.menuHelper.launcher, 65, false);
-                InputBridge.sendEvent(this.menuHelper.launcher, 83, false);
-                InputBridge.sendEvent(this.menuHelper.launcher, 68, false);
-                break;
-            }
-            case DIRECTION_DOWN: {
-                InputBridge.sendEvent(this.menuHelper.launcher, 87, false);
-                InputBridge.sendEvent(this.menuHelper.launcher, 65, false);
-                InputBridge.sendEvent(this.menuHelper.launcher, 83, true);
-                InputBridge.sendEvent(this.menuHelper.launcher, 68, false);
-                break;
-            }
-            case DIRECTION_LEFT: {
-                InputBridge.sendEvent(this.menuHelper.launcher, 87, false);
-                InputBridge.sendEvent(this.menuHelper.launcher, 65, true);
-                InputBridge.sendEvent(this.menuHelper.launcher, 83, false);
-                InputBridge.sendEvent(this.menuHelper.launcher, 68, false);
-                break;
-            }
-            case DIRECTION_RIGHT: {
-                InputBridge.sendEvent(this.menuHelper.launcher, 87, false);
-                InputBridge.sendEvent(this.menuHelper.launcher, 65, false);
-                InputBridge.sendEvent(this.menuHelper.launcher, 83, false);
-                InputBridge.sendEvent(this.menuHelper.launcher, 68, true);
-                break;
-            }
-            case DIRECTION_UP_LEFT: {
-                InputBridge.sendEvent(this.menuHelper.launcher, 87, true);
-                InputBridge.sendEvent(this.menuHelper.launcher, 65, true);
-                InputBridge.sendEvent(this.menuHelper.launcher, 83, false);
-                InputBridge.sendEvent(this.menuHelper.launcher, 68, false);
-                break;
-            }
-            case DIRECTION_UP_RIGHT: {
-                InputBridge.sendEvent(this.menuHelper.launcher, 87, true);
-                InputBridge.sendEvent(this.menuHelper.launcher, 65, false);
-                InputBridge.sendEvent(this.menuHelper.launcher, 83, false);
-                InputBridge.sendEvent(this.menuHelper.launcher, 68, true);
-                break;
-            }
-            case DIRECTION_DOWN_LEFT: {
-                InputBridge.sendEvent(this.menuHelper.launcher, 87, false);
-                InputBridge.sendEvent(this.menuHelper.launcher, 65, true);
-                InputBridge.sendEvent(this.menuHelper.launcher, 83, true);
-                InputBridge.sendEvent(this.menuHelper.launcher, 68, false);
-                break;
-            }
-            case DIRECTION_DOWN_RIGHT: {
-                InputBridge.sendEvent(this.menuHelper.launcher, 87, false);
-                InputBridge.sendEvent(this.menuHelper.launcher, 65, false);
-                InputBridge.sendEvent(this.menuHelper.launcher, 83, true);
-                InputBridge.sendEvent(this.menuHelper.launcher, 68, true);
-            }
+            case DIRECTION_UP:         next = 1; break;
+            case DIRECTION_LEFT:       next = 2; break;
+            case DIRECTION_DOWN:       next = 4; break;
+            case DIRECTION_RIGHT:      next = 8; break;
+            case DIRECTION_UP_LEFT:    next = 1 | 2; break;
+            case DIRECTION_UP_RIGHT:   next = 1 | 8; break;
+            case DIRECTION_DOWN_LEFT:  next = 4 | 2; break;
+            case DIRECTION_DOWN_RIGHT: next = 4 | 8; break;
+            default: next = 0;
+        }
+        int old = directionKeys;
+        directionKeys = next;
+        for (int i = 0; i < DIRECTION_KEYS.length; ++i) {
+            if ((old & ~next & (1 << i)) != 0) InputBridge.sendEvent(menuHelper.launcher, DIRECTION_KEYS[i], false);
+        }
+        for (int i = 0; i < DIRECTION_KEYS.length; ++i) {
+            if ((next & ~old & (1 << i)) != 0) InputBridge.sendEvent(menuHelper.launcher, DIRECTION_KEYS[i], true);
         }
     }
 
@@ -377,7 +344,7 @@ extends RockerView {
                 if (!child.name.equals(this.menuHelper.currentChild)) continue;
                 childLayout = child;
             }
-            assert (childLayout != null);
+            if (childLayout == null || childLayout.baseRockerViewList == null) return;
             boolean exist = false;
             for (int i = 0; i < childLayout.baseRockerViewList.size(); ++i) {
                 if (!childLayout.baseRockerViewList.get((int)i).uuid.equals(this.info.uuid)) continue;
@@ -398,7 +365,7 @@ extends RockerView {
                 if (!child.name.equals(this.menuHelper.currentChild)) continue;
                 childLayout = child;
             }
-            assert (childLayout != null);
+            if (childLayout == null || childLayout.baseRockerViewList == null) return;
             for (int i = 0; i < childLayout.baseRockerViewList.size(); ++i) {
                 if (!childLayout.baseRockerViewList.get((int)i).uuid.equals(this.info.uuid)) continue;
                 childLayout.baseRockerViewList.remove(i);

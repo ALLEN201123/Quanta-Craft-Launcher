@@ -258,11 +258,7 @@ extends BaseMainActivity {
 
             public void onCursorModeChange(int mode) {
                 if (PojavMinecraftActivity.this.menuHelper != null) {
-                    if (mode == 1) {
-                        PojavMinecraftActivity.this.menuHelper.enableCursor();
-                    } else {
-                        PojavMinecraftActivity.this.menuHelper.disableCursor();
-                    }
+                    PojavMinecraftActivity.this.menuHelper.syncCursorMode();
                 }
             }
 
@@ -365,7 +361,8 @@ extends BaseMainActivity {
     }
 
     protected void onPause() {
-        if (this.menuHelper.viewManager != null && this.menuHelper.gameCursorMode == 1) {
+        if (menuHelper != null) menuHelper.resetGestures();
+        if (menuHelper != null && menuHelper.viewManager != null && CallbackBridge.isGrabbing()) {
             CallbackBridge.sendKeyPress((int)256);
         }
         // ★★★★★ 2026-10-12 新增（移植自 FCL 的 JVMActivity.onWindowFocusChanged）：
@@ -403,6 +400,7 @@ extends BaseMainActivity {
         } catch (Throwable ignored) {
         }
         if (!hasFocus) {
+            if (menuHelper != null) menuHelper.resetGestures();
             try {
                 CallbackBridge.resetInputState();
             } catch (Throwable ignored) {
@@ -429,6 +427,9 @@ extends BaseMainActivity {
     }
 
     protected void onDestroy() {
+        if (menuHelper != null && menuHelper.viewManager != null) {
+            menuHelper.viewManager.dispose();
+        }
         // ★ 2026-10-12（照 FCL 的 JVMActivity.onDestroy → CallbackBridge.resetInputState()）：
         //   退出游戏时复位输入状态，避免按键/鼠标按下状态跨会话残留。
         try {

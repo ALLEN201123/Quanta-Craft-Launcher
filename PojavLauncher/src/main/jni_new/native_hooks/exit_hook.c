@@ -6,15 +6,15 @@
 
 #include <jni.h>
 #include <stdbool.h>
+#include <stdatomic.h>
 #include <bytehook.h>
 #include <dlfcn.h>
 #include <stdlib.h>
 
-#define TAG __FILE_NAME__
-
 static _Atomic bool exit_tripped = false;
 
-static int exit_code = 0;
+static _Atomic int exit_code = 0;
+extern bool qclCacheExitCallback(JNIEnv *env, jclass clazz);
 
 typedef void (*exit_func)(int);
 // Use the exit hook *only* to store the exit code.
@@ -25,10 +25,7 @@ static void custom_exit(int code) {
 }
 
 static void custom_atexit() {
-    if(exit_tripped) {
-        return;
-    }
-    exit_tripped = true;
+    if (atomic_exchange(&exit_tripped, true)) return;
     nominal_exit(exit_code);
 }
 
@@ -80,11 +77,14 @@ static bool init_hooks() {
 
 JNIEXPORT void JNICALL
 Java_com_qcl_launcher_launcher_launch_QCLHooks_nativeInitializeHooks(JNIEnv *env, jclass clazz) {
-    bool hooks_ready = init_hooks();
-    if(!hooks_ready) {
-        printf("Failed to initialize native hooks!");
+    // QCLHooks.initializeHooks is synchronized. Do not register callbacks
+    // or wrap the same entry points again after an Activity recreation.
+    static bool installed, registered;
+    if (!registered && qclCacheExitCallback(env, clazz)) {
+        registered = (atexit(custom_atexit) == 0);
     }
-    // Always register atexit, because that's what we will call our exit from.
-    // We only use the hook to capture the exit code.
-    atexit(custom_atexit);
+    if (!installed) {
+        installed = init_hooks();
+        if (!installed) printf("Failed to initialize native hooks!");
+    }
 }

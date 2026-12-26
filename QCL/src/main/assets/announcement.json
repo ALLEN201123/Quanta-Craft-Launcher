@@ -1,6 +1,43 @@
 {
   "announcements": [
     {
+      "id": 125,
+      "significant": true,
+      "outdated": false,
+      "minVersion": 0,
+      "maxVersion": 2147483647,
+      "specificLang": [],
+      "title": [
+        {
+          "lang": "zh_CN",
+          "text": "QCL 1.7.5：视角与多指操作修复"
+        },
+        {
+          "lang": "zh_TW",
+          "text": "QCL 1.7.5：視角與多指操作修正"
+        },
+        {
+          "lang": "en_US",
+          "text": "QCL 1.7.5 — Camera and multitouch fixes"
+        }
+      ],
+      "date": "2026-12-27",
+      "content": [
+        {
+          "lang": "zh_CN",
+          "text": "【QCL 1.7.5】视角与多指操作修复\n\n• 修复退出 ESC 暂停界面、打开或关闭背包时，镜头突然大幅偏转的问题。\n• 分开挖掘与转向：一指长按挖掘、另一指滑屏时，挖掘指的小幅移动不再叠加到视角。松开转向指后可以继续挖掘。\n• 修正多指换位、摇杆松开、自定义按键连点、实体键盘重复输入和切回游戏时的残留操作。\n• 改进游戏启动、窗口恢复和部分渲染后端的错误处理。\n\n选择安装包时，请按设备架构下载。常见 64 位手机选 arm64，64 位 x86 模拟器选 x86_64。"
+        },
+        {
+          "lang": "zh_TW",
+          "text": "【QCL 1.7.5】視角與多指操作修正\n\n• 修正離開 ESC 暫停畫面、開啟或關閉背包時，鏡頭突然大幅偏轉的問題。\n• 分開挖掘與轉向：一指長按挖掘、另一指滑動時，挖掘指的小幅移動不再疊加到視角。放開轉向指後可以繼續挖掘。\n• 修正多指換位、搖桿放開、自訂按鍵連點、實體鍵盤重複輸入及切回遊戲時的殘留操作。\n• 改善遊戲啟動、視窗還原和部分繪圖後端的錯誤處理。\n\n請依裝置架構選擇安裝檔。一般 64 位元手機選 arm64，64 位元 x86 模擬器選 x86_64。"
+        },
+        {
+          "lang": "en_US",
+          "text": "QCL 1.7.5 — Camera and multitouch fixes\n\n• Fixed large camera jumps when leaving the pause screen or opening and closing the inventory.\n• Hold to mine with one finger and swipe to look with another. Movement of the mining finger no longer adds to the swipe. Lifting the aiming finger keeps mining active.\n• Fixed pointer reordering, stuck joystick input, repeated custom button presses, duplicate hardware keyboard events and stale gestures after resuming.\n• Improved error handling during startup, surface recreation and renderer initialization.\n\nChoose the APK for your device. Most 64-bit phones use arm64. Use x86_64 for a 64-bit x86 emulator."
+        }
+      ]
+    },
+    {
       "id": 124,
       "significant": true,
       "outdated": false,

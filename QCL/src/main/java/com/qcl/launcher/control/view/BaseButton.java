@@ -50,7 +50,6 @@ import com.qcl.launcher.launcher.list.local.controller.ChildLayout;
 import com.qcl.launcher.launcher.setting.SettingUtils;
 import com.qcl.launcher.utils.convert.ConvertUtils;
 import java.util.ArrayList;
-import java.util.Iterator;
 
 import com.qcl.launcher.R;
 @SuppressLint(value={"ViewConstructor"})
@@ -64,6 +63,10 @@ extends AppCompatButton {
     public GradientDrawable drawablePress;
     private float initialX;
     private float initialY;
+    private int buttonPointer = -1;
+    private long dragEpoch = -1L;
+    private int dragPointer = -1;
+    private float lastDragX, lastDragY;
     private float initialPositionX;
     private float initialPositionY;
     private int clickCount;
@@ -73,8 +76,9 @@ extends AppCompatButton {
     private boolean isShowing = true;
     private final Handler deleteHandler = new Handler();
     private final Runnable deleteRunnable = () -> {
-        Vibrator vibrator = (Vibrator)this.getContext().getSystemService("vibrator");
-        vibrator.vibrate(100L);
+        editLongPress = true;
+        Vibrator vibrator = (Vibrator) getContext().getSystemService("vibrator");
+        if (vibrator != null) vibrator.vibrate(100L);
         AlertDialog.Builder builder = new AlertDialog.Builder(this.getContext());
         builder.setTitle((CharSequence)this.getContext().getString(R.string.dialog_delete_button_title));
         builder.setMessage((CharSequence)this.getContext().getString(R.string.dialog_delete_button_content));
@@ -84,16 +88,110 @@ extends AppCompatButton {
         dialog.show();
     };
     private final Handler clickHandler = new Handler();
-    private final Runnable clickRunnable = new Runnable(){
+    private final Handler textHandler = new Handler();
+    private final ArrayList<Integer> activeCodes = new ArrayList<>();
+    private boolean keysDown, repeating, editMoved, editLongPress;
+    private long repeatEpoch;
+    private static final long CLICK_HALF_PERIOD_MS = 50L;
 
+    // One balanced click every 100 ms while held. A zero-delay repost on the
+    // UI thread used to flood the queue with DOWN only, even after detaching.
+    private final Runnable clickRunnable = new Runnable() {
         @Override
         public void run() {
-            for (int code : BaseButton.this.info.outputKeycode) {
-                InputBridge.sendEvent(BaseButton.this.menuHelper.launcher, code, true);
+            menuHelper.syncCursorMode();
+            if (!repeating || repeatEpoch != menuHelper.gestureEpoch || menuHelper.editMode
+                    || !hasWindowFocus() || !isShown()) {
+                cancelGesture();
+                return;
             }
-            BaseButton.this.clickHandler.post(BaseButton.this.clickRunnable);
+            setKeysDown(!keysDown);
+            if (repeating) clickHandler.postDelayed(this, CLICK_HALF_PERIOD_MS);
         }
     };
+
+    private void setKeysDown(boolean down) {
+        if (down == keysDown) return;
+        keysDown = down;
+        for (int i = 0, n = activeCodes.size(); i < n; ++i) {
+            menuHelper.touches.send(menuHelper.launcher, activeCodes.get(down ? i : n - 1 - i), down);
+        }
+    }
+
+    private boolean hasMouseAction() {
+        return activeCodes.contains(0) || activeCodes.contains(1) || activeCodes.contains(2);
+    }
+
+    private void releaseKeys() {
+        repeating = false;
+        clickHandler.removeCallbacks(clickRunnable);
+        setKeysDown(false);
+        if (hasMouseAction()) menuHelper.touches.endAction();
+        activeCodes.clear();
+        isKeeping = false;
+    }
+
+    private void activateKeys(boolean tap) {
+        boolean toggleOff = info.autoKeep && isKeeping;
+        releaseKeys();
+        if (toggleOff) {
+            setNormalDrawable();
+            return;
+        }
+        if (info.autoKeep) {
+            isKeeping = true;
+            setPressDrawable();
+        }
+        if (info.outputKeycode == null) return;
+        for (Integer code : info.outputKeycode) {
+            if (code != null && !activeCodes.contains(code)) activeCodes.add(code);
+        }
+        if (activeCodes.isEmpty()) return;
+        if (hasMouseAction()) menuHelper.touches.beginAction();
+        setKeysDown(true);
+        if (tap && !isKeeping) {
+            releaseKeys();
+        } else if (info.autoClick) {
+            repeatEpoch = menuHelper.gestureEpoch;
+            repeating = true;
+            clickHandler.postDelayed(clickRunnable, CLICK_HALF_PERIOD_MS);
+        }
+    }
+
+    public void cancelGesture() {
+        boolean wasPressed = keysDown || repeating || isKeeping;
+        releaseKeys();
+        buttonPointer = -1;
+        endLookDrag();
+        clickCount = 0;
+        deleteHandler.removeCallbacks(deleteRunnable);
+        if (wasPressed) setNormalDrawable();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (!focused) {
+            cancelGesture();
+            textHandler.removeCallbacksAndMessages(null);
+        }
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        cancelGesture();
+        textHandler.removeCallbacksAndMessages(null);
+        super.onDetachedFromWindow();
+    }
+
+    private void toggleChildren() {
+        if (info.visibilityControl == null) return;
+        // All child views are already in memory. Do not read/parse every
+        // controller JSON on the Android UI thread for every key press.
+        for (String child : info.visibilityControl) {
+            if (child != null) menuHelper.viewManager.setChildVisibility(child);
+        }
+    }
 
     public BaseButton(Context context, int screenWidth, int screenHeight, BaseButtonInfo info, MenuHelper menuHelper) {
         super(context);
@@ -141,6 +239,7 @@ extends AppCompatButton {
                     this.initialY = event.getRawY();
                     this.initialPositionX = this.getX();
                     this.initialPositionY = this.getY();
+                    editMoved = editLongPress = false;
                     this.deleteHandler.postDelayed(this.deleteRunnable, 600L);
                     this.setPressDrawable();
                     this.menuHelper.viewManager.layoutPanel.showReference(this.info.positionType, this.getX(), this.getY(), this.getWidth(), this.getHeight());
@@ -161,7 +260,7 @@ extends AppCompatButton {
                     this.info.yPosition.absolutePosition = ConvertUtils.px2dip(this.getContext(), targetY);
                     this.info.xPosition.percentPosition = maxX > 0f ? targetX / maxX : 0f;
                     this.info.yPosition.percentPosition = maxY > 0f ? targetY / maxY : 0f;
-                    this.saveButtonInfo();
+                    editMoved = true;
                     this.menuHelper.viewManager.layoutPanel.showReference(this.info.positionType, this.getX(), this.getY(), this.getWidth(), this.getHeight());
                     if (Math.abs(dx) > 3.0f || Math.abs(dy) > 3.0f) {
                         // 真拖动过 → 取消"长按删除"定时器
@@ -174,20 +273,60 @@ extends AppCompatButton {
                     this.deleteHandler.removeCallbacks(this.deleteRunnable);
                     float totalDx = Math.abs(event.getRawX() - this.initialX);
                     float totalDy = Math.abs(event.getRawY() - this.initialY);
-                    if (totalDx <= 10.0f && totalDy <= 10.0f) {
+                    if (editMoved) saveButtonInfo();
+                    editMoved = false;
+                    if (event.getActionMasked() == MotionEvent.ACTION_UP && !editLongPress
+                            && totalDx <= 10.0f && totalDy <= 10.0f) {
                         // 确实是"点击"（没拖动）→ 位置保持不动，弹出编辑对话框。
                         // ★ 不再回弹到 initialPosition（那是拖动手感异常的元凶）。
                         EditButtonDialog dialog = new EditButtonDialog(this.getContext(), this.menuHelper.viewManager, this.info.pattern, this.info.child, this.screenWidth, this.screenHeight, this, this.menuHelper.fullscreen);
                         dialog.show();
                     }
-                    // 拖动过 → 保持 MOVE 期间写入的新位置（已 saveButtonInfo 持久化）
+                    // Persisted once at the end of the drag, not once per MOVE.
                     this.setNormalDrawable();
                     this.menuHelper.viewManager.layoutPanel.hideReference();
                 }
             }
         } else {
+            menuHelper.syncCursorMode();
+            if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                cancelGesture();
+                setNormalDrawable();
+                return true;
+            }
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                buttonPointer = event.getPointerId(event.getActionIndex());
+            } else {
+                if (buttonPointer == -1) return true;
+                int owner = event.findPointerIndex(buttonPointer);
+                if (owner < 0) {
+                    cancelGesture();
+                    setNormalDrawable();
+                    return true;
+                }
+                if (action == MotionEvent.ACTION_POINTER_DOWN) return true;
+                if (action == MotionEvent.ACTION_POINTER_UP) {
+                    if (owner != event.getActionIndex()) return true;
+                    action = MotionEvent.ACTION_UP;
+                }
+            }
+            if (info.viewMove) updateLookDrag(event);
+            if (action == MotionEvent.ACTION_UP) {
+                buttonPointer = -1;
+                endLookDrag();
+            }
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN && menuHelper.gameCursorMode == 0
+                    && info.outputKeycode != null) {
+                for (Integer code : info.outputKeycode) {
+                    if (code != null && code >= 0 && code <= 2) {
+                        InputBridge.setMenuPointer(menuHelper, menuHelper.cursorX, menuHelper.cursorY);
+                        break;
+                    }
+                }
+            }
             if (this.info.functionType == 0) {
-                switch (event.getActionMasked()) {
+                switch (action) {
                     case 0: {
                         if (!this.info.autoKeep) {
                             this.setPressDrawable();
@@ -224,54 +363,8 @@ extends AppCompatButton {
                             }
                             this.menuHelper.switchHalfScreen.setChecked(!this.menuHelper.switchHalfScreen.isChecked());
                         }
-                        if (!this.info.autoKeep && !this.info.autoClick) {
-                            for (int code : this.info.outputKeycode) {
-                                InputBridge.sendEvent(this.menuHelper.launcher, code, true);
-                            }
-                        }
-                        if (!this.info.autoKeep && this.info.autoClick) {
-                            this.clickHandler.post(this.clickRunnable);
-                        }
-                        if (this.info.autoKeep) {
-                            if (this.isKeeping) {
-                                this.setNormalDrawable();
-                            } else {
-                                this.setPressDrawable();
-                            }
-                            if (this.info.autoClick) {
-                                if (this.isKeeping) {
-                                    this.clickHandler.removeCallbacks(this.clickRunnable);
-                                    for (int code : this.info.outputKeycode) {
-                                        InputBridge.sendEvent(this.menuHelper.launcher, code, false);
-                                    }
-                                } else {
-                                    this.clickHandler.post(this.clickRunnable);
-                                }
-                            } else if (this.isKeeping) {
-                                for (int code : this.info.outputKeycode) {
-                                    InputBridge.sendEvent(this.menuHelper.launcher, code, false);
-                                }
-                            } else {
-                                for (int code : this.info.outputKeycode) {
-                                    InputBridge.sendEvent(this.menuHelper.launcher, code, true);
-                                }
-                            }
-                            this.isKeeping = !this.isKeeping;
-                        }
-                        ArrayList<String> childNames = new ArrayList<String>();
-                        for (ChildLayout childLayout : SettingUtils.getChildList(this.info.pattern)) {
-                            childNames.add(childLayout.name);
-                        }
-                        Iterator<String> iterator = this.info.visibilityControl.iterator();
-                        while (iterator.hasNext()) {
-                            String child = iterator.next();
-                            if (childNames.contains(child)) {
-                                this.menuHelper.viewManager.setChildVisibility(child);
-                                continue;
-                            }
-                            iterator.remove();
-                            this.saveButtonInfo();
-                        }
+                        activateKeys(false);
+                        toggleChildren();
                         if (this.info.outputText != null && !this.info.outputText.equals("")) {
                             if (this.menuHelper.gameCursorMode == 0) {
                                 for (int i = 0; i < this.info.outputText.length(); ++i) {
@@ -280,7 +373,7 @@ extends AppCompatButton {
                             } else {
                                 InputBridge.sendEvent(this.menuHelper.launcher, 84, true);
                                 InputBridge.sendEvent(this.menuHelper.launcher, 84, false);
-                                new Handler().postDelayed(() -> {
+                                textHandler.postDelayed(() -> {
                                     for (int i = 0; i < this.info.outputText.length(); ++i) {
                                         InputBridge.sendKeyChar(this.menuHelper.launcher, this.info.outputText.charAt(i));
                                     }
@@ -299,39 +392,27 @@ extends AppCompatButton {
                         break;
                     }
                     case 2: {
-                        if (this.info.viewMove && this.menuHelper.gameCursorMode == 1) {
-                            this.menuHelper.viewManager.setGamePointer(this.info.uuid, true, event.getRawX() - this.initialX, event.getRawY() - this.initialY);
-                        }
                         if (!this.info.movable) break;
-                        float targetX = this.initialPositionX + event.getRawX() - this.initialX >= 0.0f && this.initialPositionX + event.getRawX() - this.initialX <= (float)(this.screenWidth - this.getWidth()) ? this.initialPositionX + event.getRawX() - this.initialX : (this.initialPositionX + event.getRawX() - this.initialX < 0.0f ? 0.0f : (float)(this.screenWidth - this.getWidth()));
-                        float targetY = this.initialPositionY + event.getRawY() - this.initialY >= 0.0f && this.initialPositionY + event.getRawY() - this.initialY <= (float)(this.screenHeight - this.getHeight()) ? this.initialPositionY + event.getRawY() - this.initialY : (this.initialPositionY + event.getRawY() - this.initialY < 0.0f ? 0.0f : (float)(this.screenHeight - this.getHeight()));
+                        int owner = event.findPointerIndex(buttonPointer);
+                        if (owner < 0) break;
+                        float targetX = Math.max(0, Math.min(screenWidth - getWidth(),
+                                initialPositionX + ownerX(event, owner) - initialX));
+                        float targetY = Math.max(0, Math.min(screenHeight - getHeight(),
+                                initialPositionY + ownerY(event, owner) - initialY));
                         this.setX(targetX);
                         this.setY(targetY);
                         break;
                     }
                     case 1: 
                     case 3: {
-                        if (this.info.viewMove && this.menuHelper.gameCursorMode == 1) {
-                            this.menuHelper.viewManager.setGamePointer(this.info.uuid, false, event.getRawX() - this.initialX, event.getRawY() - this.initialY);
-                        }
-                        if (!this.info.autoKeep && !this.info.autoClick) {
-                            for (int code : this.info.outputKeycode) {
-                                InputBridge.sendEvent(this.menuHelper.launcher, code, false);
-                            }
-                        }
-                        if (!this.info.autoKeep && this.info.autoClick) {
-                            this.clickHandler.removeCallbacks(this.clickRunnable);
-                            for (int code : this.info.outputKeycode) {
-                                InputBridge.sendEvent(this.menuHelper.launcher, code, false);
-                            }
-                        }
+                        if (!info.autoKeep) releaseKeys();
                         if (this.info.autoKeep) break;
                         this.setNormalDrawable();
                     }
                 }
             }
             if (this.info.functionType == 1) {
-                switch (event.getActionMasked()) {
+                switch (action) {
                     case 0: {
                         if (!this.info.autoKeep) {
                             this.setPressDrawable();
@@ -355,21 +436,19 @@ extends AppCompatButton {
                         break;
                     }
                     case 2: {
-                        if (this.info.viewMove && this.menuHelper.gameCursorMode == 1) {
-                            this.menuHelper.viewManager.setGamePointer(this.info.uuid, true, event.getRawX() - this.initialX, event.getRawY() - this.initialY);
-                        }
                         if (!this.info.movable) break;
-                        float targetX = this.initialPositionX + event.getRawX() - this.initialX >= 0.0f && this.initialPositionX + event.getRawX() - this.initialX <= (float)(this.screenWidth - this.getWidth()) ? this.initialPositionX + event.getRawX() - this.initialX : (this.initialPositionX + event.getRawX() - this.initialX < 0.0f ? 0.0f : (float)(this.screenWidth - this.getWidth()));
-                        float targetY = this.initialPositionY + event.getRawY() - this.initialY >= 0.0f && this.initialPositionY + event.getRawY() - this.initialY <= (float)(this.screenHeight - this.getHeight()) ? this.initialPositionY + event.getRawY() - this.initialY : (this.initialPositionY + event.getRawY() - this.initialY < 0.0f ? 0.0f : (float)(this.screenHeight - this.getHeight()));
+                        int owner = event.findPointerIndex(buttonPointer);
+                        if (owner < 0) break;
+                        float targetX = Math.max(0, Math.min(screenWidth - getWidth(),
+                                initialPositionX + ownerX(event, owner) - initialX));
+                        float targetY = Math.max(0, Math.min(screenHeight - getHeight(),
+                                initialPositionY + ownerY(event, owner) - initialY));
                         this.setX(targetX);
                         this.setY(targetY);
                         break;
                     }
                     case 1: 
                     case 3: {
-                        if (this.info.viewMove && this.menuHelper.gameCursorMode == 1) {
-                            this.menuHelper.viewManager.setGamePointer(this.info.uuid, false, event.getRawX() - this.initialX, event.getRawY() - this.initialY);
-                        }
                         if (this.info.autoKeep) break;
                         this.setNormalDrawable();
                     }
@@ -377,6 +456,50 @@ extends AppCompatButton {
             }
         }
         return true;
+    }
+
+    private static float ownerX(MotionEvent event, int index) {
+        return event.getRawX() + (event.getX(index) - event.getX(0));
+    }
+
+    private static float ownerY(MotionEvent event, int index) {
+        return event.getRawY() + (event.getY(index) - event.getY(0));
+    }
+
+    private void endLookDrag() {
+        dragEpoch = -1L;
+        dragPointer = -1;
+        menuHelper.touches.endDrag(this);
+    }
+
+    private void updateLookDrag(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            endLookDrag();
+            if (menuHelper.gameCursorMode != 1) return;
+            menuHelper.touches.startDrag(this);
+            if (!menuHelper.touches.ownsDrag(this)) return;
+            dragEpoch = menuHelper.gestureEpoch;
+            dragPointer = event.getPointerId(event.getActionIndex());
+            lastDragX = event.getRawX();
+            lastDragY = event.getRawY();
+            return;
+        }
+        int index = event.findPointerIndex(dragPointer);
+        if (action == MotionEvent.ACTION_CANCEL || index < 0 || dragEpoch != menuHelper.gestureEpoch
+                || !menuHelper.touches.ownsDrag(this)) {
+            endLookDrag();
+            return;
+        }
+        boolean up = action == MotionEvent.ACTION_UP
+                || (action == MotionEvent.ACTION_POINTER_UP && event.getActionIndex() == index);
+        if (action != MotionEvent.ACTION_MOVE && !up) return;
+        // getRawX(index) requires API 29; account for the owner's index on older devices.
+        float x = ownerX(event, index), y = ownerY(event, index);
+        InputBridge.moveCamera(menuHelper, x - lastDragX, y - lastDragY);
+        lastDragX = x;
+        lastDragY = y;
+        if (up) endLookDrag();
     }
 
     private void handleDoubleClick() {
@@ -408,52 +531,8 @@ extends AppCompatButton {
             }
             this.menuHelper.switchHalfScreen.setChecked(!this.menuHelper.switchHalfScreen.isChecked());
         }
-        if (!this.info.autoKeep) {
-            for (int code : this.info.outputKeycode) {
-                InputBridge.sendEvent(this.menuHelper.launcher, code, true);
-                InputBridge.sendEvent(this.menuHelper.launcher, code, false);
-            }
-        }
-        if (this.info.autoKeep) {
-            if (this.isKeeping) {
-                this.setNormalDrawable();
-            } else {
-                this.setPressDrawable();
-            }
-            if (this.info.autoClick) {
-                if (this.isKeeping) {
-                    this.clickHandler.removeCallbacks(this.clickRunnable);
-                    for (int code : this.info.outputKeycode) {
-                        InputBridge.sendEvent(this.menuHelper.launcher, code, false);
-                    }
-                } else {
-                    this.clickHandler.post(this.clickRunnable);
-                }
-            } else if (this.isKeeping) {
-                for (int code : this.info.outputKeycode) {
-                    InputBridge.sendEvent(this.menuHelper.launcher, code, false);
-                }
-            } else {
-                for (int code : this.info.outputKeycode) {
-                    InputBridge.sendEvent(this.menuHelper.launcher, code, true);
-                }
-            }
-            this.isKeeping = !this.isKeeping;
-        }
-        ArrayList<String> childNames = new ArrayList<String>();
-        for (ChildLayout childLayout : SettingUtils.getChildList(this.info.pattern)) {
-            childNames.add(childLayout.name);
-        }
-        Iterator<String> it = this.info.visibilityControl.iterator();
-        while (it.hasNext()) {
-            String child = it.next();
-            if (childNames.contains(child)) {
-                this.menuHelper.viewManager.setChildVisibility(child);
-                continue;
-            }
-            it.remove();
-            this.saveButtonInfo();
-        }
+        activateKeys(true);
+        toggleChildren();
         if (this.info.outputText != null && !this.info.outputText.equals("")) {
             if (this.menuHelper.gameCursorMode == 0) {
                 for (int i = 0; i < this.info.outputText.length(); ++i) {
@@ -462,7 +541,7 @@ extends AppCompatButton {
             } else {
                 InputBridge.sendEvent(this.menuHelper.launcher, 84, true);
                 InputBridge.sendEvent(this.menuHelper.launcher, 84, false);
-                new Handler().postDelayed(new Runnable(){
+                textHandler.postDelayed(new Runnable(){
 
                     @Override
                     public void run() {
@@ -508,6 +587,7 @@ extends AppCompatButton {
         if (this.isShowing && (this.info.showType == 0 || mode == 1 && this.info.showType == 1 || mode == 0 && this.info.showType == 2)) {
             this.setVisibility(0);
         } else {
+            cancelGesture();
             this.setVisibility(4);
         }
     }
@@ -576,7 +656,7 @@ extends AppCompatButton {
                 if (!child.name.equals(this.menuHelper.currentChild)) continue;
                 childLayout = child;
             }
-            assert (childLayout != null);
+            if (childLayout == null || childLayout.baseButtonList == null) return;
             boolean exist = false;
             for (int i = 0; i < childLayout.baseButtonList.size(); ++i) {
                 if (!childLayout.baseButtonList.get((int)i).uuid.equals(this.info.uuid)) continue;
@@ -597,7 +677,7 @@ extends AppCompatButton {
                 if (!child.name.equals(this.menuHelper.currentChild)) continue;
                 childLayout = child;
             }
-            assert (childLayout != null);
+            if (childLayout == null || childLayout.baseButtonList == null) return;
             for (int i = 0; i < childLayout.baseButtonList.size(); ++i) {
                 if (!childLayout.baseButtonList.get((int)i).uuid.equals(this.info.uuid)) continue;
                 childLayout.baseButtonList.remove(i);

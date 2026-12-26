@@ -76,12 +76,16 @@ EXTERNAL_API void pojavTerminate() {
                     sfpew_eglMakeCurrent_p != NULL ? sfpew_eglMakeCurrent_p : eglMakeCurrent_p;
             EGLBoolean (*terminate_destroy_context)(EGLDisplay, EGLContext) =
                     sfpew_eglDestroyContext_p != NULL ? sfpew_eglDestroyContext_p : eglDestroyContext_p;
-            terminate_make_current(potatoBridge.eglDisplay, EGL_NO_SURFACE, EGL_NO_SURFACE,
-                                   EGL_NO_CONTEXT);
-            eglDestroySurface_p(potatoBridge.eglDisplay, potatoBridge.eglSurface);
-            terminate_destroy_context(potatoBridge.eglDisplay, potatoBridge.eglContext);
-            eglTerminate_p(potatoBridge.eglDisplay);
-            eglReleaseThread_p();
+            if (potatoBridge.eglDisplay != EGL_NO_DISPLAY) {
+                if (terminate_make_current)
+                    terminate_make_current(potatoBridge.eglDisplay, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+                if (eglDestroySurface_p && potatoBridge.eglSurface != EGL_NO_SURFACE)
+                    eglDestroySurface_p(potatoBridge.eglDisplay, potatoBridge.eglSurface);
+                if (terminate_destroy_context && potatoBridge.eglContext != EGL_NO_CONTEXT)
+                    terminate_destroy_context(potatoBridge.eglDisplay, potatoBridge.eglContext);
+                if (eglTerminate_p) eglTerminate_p(potatoBridge.eglDisplay);
+            }
+            if (eglReleaseThread_p) eglReleaseThread_p();
 
             potatoBridge.eglContext = EGL_NO_CONTEXT;
             potatoBridge.eglDisplay = EGL_NO_DISPLAY;
@@ -106,8 +110,16 @@ Java_net_kdt_pojavlaunch_utils_JREUtils_setupBridgeWindowNew(JNIEnv *env, ABI_CO
                                                              jobject surface) {
     // 首个窗口由 pojavInit 应用交换间隔；此处处理窗口重建（旋转、分屏等）：
     // 生产者状态会随新窗口重置，若不重新应用，MC 不会再次发起交换间隔调用，帧率会退回锁定在屏幕刷新率
+    if (!pojav_environ || !surface) return;
+    ANativeWindow *window = ANativeWindow_fromSurface(env, surface);
+    if (!window) return;
     bool windowRecreated = pojav_environ->pojavWindow != NULL;
-    pojav_environ->pojavWindow = ANativeWindow_fromSurface(env, surface);
+    if (window == pojav_environ->pojavWindow) {
+        // fromSurface acquired an additional reference for the same window.
+        ANativeWindow_release(window);
+    } else {
+        pojav_environ->pojavWindow = window;
+    }
     if (windowRecreated && pojav_environ->config_renderer != RENDERER_VULKAN) {
         if (lastSwapInterval >= 0) setNativeWindowSwapInterval(pojav_environ->pojavWindow, lastSwapInterval);
         else if (!getenv("POJAV_VSYNC_IN_ZINK")) setNativeWindowSwapInterval(pojav_environ->pojavWindow, 0);
@@ -119,7 +131,10 @@ Java_net_kdt_pojavlaunch_utils_JREUtils_setupBridgeWindowNew(JNIEnv *env, ABI_CO
 JNIEXPORT void JNICALL
 Java_net_kdt_pojavlaunch_utils_JREUtils_releaseBridgeWindow(ABI_COMPAT JNIEnv *env,
                                                             ABI_COMPAT jclass clazz) {
-    ANativeWindow_release(pojav_environ->pojavWindow);
+    if (!pojav_environ || !pojav_environ->pojavWindow) return;
+    ANativeWindow *window = pojav_environ->pojavWindow;
+    pojav_environ->pojavWindow = NULL;
+    ANativeWindow_release(window);
 }
 
 EXTERNAL_API void *pojavGetCurrentContext() {
@@ -163,8 +178,12 @@ bool checkAdrenoGraphics() {
         return false;
     }
 
-    EGLConfig eglConfig;
-    eglChooseConfig(eglDisplay, egl_attributes, &eglConfig, 1, &num_configs);
+    EGLConfig eglConfig = NULL;
+    if (!eglChooseConfig(eglDisplay, egl_attributes, &eglConfig, 1, &num_configs)
+            || num_configs <= 0 || !eglConfig) {
+        eglTerminate(eglDisplay);
+        return false;
+    }
 
     const EGLint egl_context_attributes[] = { EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE };
     EGLContext context = eglCreateContext(eglDisplay, eglConfig, EGL_NO_CONTEXT, egl_context_attributes);
@@ -290,8 +309,7 @@ int pojavInitOpenGL() {
         pojav_environ->config_renderer = RENDERER_VIRGL;
         setenv("GALLIUM_DRIVER", "virpipe", 1);
         loadSymbolsVirGL();
-        virglInit();
-        return 0;
+        return virglInit() ? 0 : -1;
     }
 
     if (!strcmp(renderer, "vulkan_zink")) {
@@ -328,6 +346,7 @@ int pojavInitOpenGL() {
         br_setup_window();
     } else {
         __android_log_print(ANDROID_LOG_ERROR, "QCL_DBG", "pojavInitOpenGL: br_init returned false");
+        return -1;
     }
 
     return 0;
@@ -348,6 +367,10 @@ static JNIEnv *get_attached_env(JavaVM *jvm) {
 }
 
 EXTERNAL_API int pojavInit() {
+    if (!pojav_environ || !pojav_environ->runtimeJavaVMPtr || !pojav_environ->pojavWindow) {
+        __android_log_print(ANDROID_LOG_ERROR, "QCL_DBG", "pojavInit: missing JVM or surface");
+        return 0;
+    }
     __android_log_print(ANDROID_LOG_ERROR, "QCL_DBG", "pojavInit: enter, window=%p", pojav_environ->pojavWindow);
     pojav_environ->glfwThreadVmEnv = get_attached_env(pojav_environ->runtimeJavaVMPtr);
     __android_log_print(ANDROID_LOG_ERROR, "QCL_DBG", "pojavInit: get_attached_env=%p", pojav_environ->glfwThreadVmEnv);
@@ -355,15 +378,26 @@ EXTERNAL_API int pojavInit() {
         printf("Failed to attach Java-side JNIEnv to GLFW thread\n");
         return 0;
     }
-    ANativeWindow_acquire(pojav_environ->pojavWindow);
-    pojav_environ->savedWidth = ANativeWindow_getWidth(pojav_environ->pojavWindow);
-    pojav_environ->savedHeight = ANativeWindow_getHeight(pojav_environ->pojavWindow);
-    ANativeWindow_setBuffersGeometry(pojav_environ->pojavWindow, pojav_environ->savedWidth,
+    ANativeWindow *initWindow = pojav_environ->pojavWindow;
+    ANativeWindow_acquire(initWindow);
+    pojav_environ->savedWidth = ANativeWindow_getWidth(initWindow);
+    pojav_environ->savedHeight = ANativeWindow_getHeight(initWindow);
+    ANativeWindow_setBuffersGeometry(initWindow, pojav_environ->savedWidth,
                                      pojav_environ->savedHeight,
                                      AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM);
     updateMonitorSize(pojav_environ->savedWidth, pojav_environ->savedHeight);
     __android_log_print(ANDROID_LOG_ERROR, "QCL_DBG", "pojavInit: calling pojavInitOpenGL");
-    pojavInitOpenGL();
+    int initResult = pojavInitOpenGL();
+    // Drop only the temporary pin; fromSurface and bound renderers own their references.
+    ANativeWindow_release(initWindow);
+    // SDL/Vulkan can intentionally have no GL bridge. Only a selected GL
+    // renderer failing to initialize should fail GLFW initialization here.
+    int renderer = pojav_environ->config_renderer;
+    if (initResult != 0 && (renderer == RENDERER_GL4ES || renderer == RENDERER_VK_ZINK
+                            || renderer == RENDERER_VIRGL)) {
+        __android_log_print(ANDROID_LOG_ERROR, "QCL_DBG", "pojavInit: renderer %d failed", renderer);
+        return 0;
+    }
     __android_log_print(ANDROID_LOG_ERROR, "QCL_DBG", "pojavInit: pojavInitOpenGL returned");
     // 垂直同步开关关闭时主动切入异步模式，解除帧率对屏幕刷新率的锁定；开启时交由 MC 的交换间隔调用决定
     //
@@ -461,7 +495,8 @@ void *maybe_load_vulkan() {
     // 1. it's easier to do that
     // 2. it won't break if something will try to load vulkan and osmesa simultaneously
     if (getenv("VULKAN_PTR") == NULL) load_vulkan();
-    return (void *) strtoul(getenv("VULKAN_PTR"), NULL, 0x10);
+    const char *saved = getenv("VULKAN_PTR");
+    return saved ? (void *) strtoul(saved, NULL, 0x10) : g_vulkan_ptr;
 }
 
 /** 供 Java 层（VulkanChecker）查询：本次游戏进程实际用的 Vulkan 来源。 */

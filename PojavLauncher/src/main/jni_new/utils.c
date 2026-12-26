@@ -2,6 +2,8 @@
 #include <dlfcn.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdint.h>
+#include <string.h>
 #include <unistd.h>
 
 #include "log.h"
@@ -10,21 +12,41 @@
 #include "environ/environ.h"
 
 typedef int (*Main_Function_t)(int, char**);
-typedef void (*android_update_LD_LIBRARY_PATH_t)(char*);
+typedef void (*android_update_LD_LIBRARY_PATH_t)(const char*);
 
 long shared_awt_surface;
 
-char** convert_to_char_array(JNIEnv *env, jobjectArray jstringArray) {
-	int num_rows = (*env)->GetArrayLength(env, jstringArray);
-	char **cArray = (char **) malloc(num_rows * sizeof(char*));
-	jstring row;
-	
-	for (int i = 0; i < num_rows; i++) {
-		row = (jstring) (*env)->GetObjectArrayElement(env, jstringArray, i);
-		cArray[i] = (char*)(*env)->GetStringUTFChars(env, row, 0);
+// JVM launchers may edit or reorder argv. Keep an independent ownership
+// table after argv[argc] and release every JNI string before starting Java.
+void free_char_array(char **args, int count) {
+    if (!args) return;
+    char **owned = args + count + 1;
+    for (int i = 0; i < count; ++i) free(owned[i]);
+    free(args);
+}
+
+char** convert_to_char_array(JNIEnv *env, jobjectArray values) {
+    if (!values) return NULL;
+    int count = (*env)->GetArrayLength(env, values);
+    if (count <= 0 || (size_t) count > (SIZE_MAX / sizeof(char *) - 1) / 2) return NULL;
+    char **args = calloc((size_t) count * 2 + 1, sizeof(char *));
+    if (!args) return NULL;
+    char **owned = args + count + 1;
+    for (int i = 0; i < count; ++i) {
+        jstring row = (*env)->GetObjectArrayElement(env, values, i);
+        if (!row) goto fail;
+        const char *text = (*env)->GetStringUTFChars(env, row, NULL);
+        if (text) {
+            args[i] = owned[i] = strdup(text);
+            (*env)->ReleaseStringUTFChars(env, row, text);
+        }
+        (*env)->DeleteLocalRef(env, row);
+        if (!args[i]) goto fail;
     }
-	
-    return cArray;
+    return args;
+fail:
+    free_char_array(args, count);
+    return NULL;
 }
 
 jobjectArray convert_from_char_array(JNIEnv *env, char **charArray, int num_rows) {
@@ -39,22 +61,13 @@ jobjectArray convert_from_char_array(JNIEnv *env, char **charArray, int num_rows
 	return resultArr;
 }
 
-void free_char_array(JNIEnv *env, jobjectArray jstringArray, const char **charArray) {
-	int num_rows = (*env)->GetArrayLength(env, jstringArray);
-	jstring row;
-	
-	for (int i = 0; i < num_rows; i++) {
-		row = (jstring) (*env)->GetObjectArrayElement(env, jstringArray, i);
-		(*env)->ReleaseStringUTFChars(env, row, charArray[i]);
-	}
-}
-
 jstring convertStringJVM(JNIEnv* srcEnv, JNIEnv* dstEnv, jstring srcStr) {
     if (srcStr == NULL) {
         return NULL;
     }
     
     const char* srcStrC = (*srcEnv)->GetStringUTFChars(srcEnv, srcStr, 0);
+    if (!srcStrC) return NULL;
     jstring dstStr = (*dstEnv)->NewStringUTF(dstEnv, srcStrC);
 	(*srcEnv)->ReleaseStringUTFChars(srcEnv, srcStr, srcStrC);
     return dstStr;
@@ -69,10 +82,13 @@ JNIEXPORT jlong JNICALL Java_android_view_Surface_nativeGetBridgeSurfaceAWT(JNIE
 }
 
 JNIEXPORT jint JNICALL Java_android_os_OpenJDKNativeRegister_nativeRegisterNatives(JNIEnv *env, jclass clazz, jstring registerSymbol) {
-	const char *register_symbol_c = (*env)->GetStringUTFChars(env, registerSymbol, 0);
+    if (!registerSymbol) return -1;
+    const char *register_symbol_c = (*env)->GetStringUTFChars(env, registerSymbol, 0);
+    if (!register_symbol_c) return -1;
 	void *symbol = dlsym(RTLD_DEFAULT, register_symbol_c);
 	if (symbol == NULL) {
-		printf("dlsym %s failed: %s\n", register_symbol_c, dlerror());
+        LOGE("Native register symbol unavailable: %s", register_symbol_c);
+        (*env)->ReleaseStringUTFChars(env, registerSymbol, register_symbol_c);
 		return -1;
 	}
 	
@@ -84,29 +100,31 @@ JNIEXPORT jint JNICALL Java_android_os_OpenJDKNativeRegister_nativeRegisterNativ
 }
 
 JNIEXPORT void JNICALL Java_net_kdt_pojavlaunch_utils_JREUtils_setLdLibraryPath(JNIEnv *env, jclass clazz, jstring ldLibraryPath) {
-	// jclass exception_cls = (*env)->FindClass(env, "java/lang/UnsatisfiedLinkError");
-	
-	android_update_LD_LIBRARY_PATH_t android_update_LD_LIBRARY_PATH;
-	
-	void *libdl_handle = dlopen("libdl.so", RTLD_LAZY);
-	void *updateLdLibPath = dlsym(libdl_handle, "android_update_LD_LIBRARY_PATH");
-	if (updateLdLibPath == NULL) {
-		updateLdLibPath = dlsym(libdl_handle, "__loader_android_update_LD_LIBRARY_PATH");
-		if (updateLdLibPath == NULL) {
-			char *dl_error_c = dlerror();
-			LOGE("Error getting symbol android_update_LD_LIBRARY_PATH: %s", dl_error_c);
-			// (*env)->ThrowNew(env, exception_cls, dl_error_c);
-		}
-	}
-	
-	android_update_LD_LIBRARY_PATH = (android_update_LD_LIBRARY_PATH_t) updateLdLibPath;
-	const char* ldLibPathUtf = (*env)->GetStringUTFChars(env, ldLibraryPath, 0);
-	android_update_LD_LIBRARY_PATH(ldLibPathUtf);
-	(*env)->ReleaseStringUTFChars(env, ldLibraryPath, ldLibPathUtf);
+    if (!ldLibraryPath) return;
+    void *lib = dlopen("libdl.so", RTLD_LAZY);
+    if (!lib) {
+        LOGE("setLdLibraryPath: libdl unavailable; retaining current search path");
+        return;
+    }
+    android_update_LD_LIBRARY_PATH_t update =
+            (android_update_LD_LIBRARY_PATH_t) dlsym(lib, "android_update_LD_LIBRARY_PATH");
+    if (!update) update = (android_update_LD_LIBRARY_PATH_t) dlsym(lib, "__loader_android_update_LD_LIBRARY_PATH");
+    if (update) {
+        const char *path = (*env)->GetStringUTFChars(env, ldLibraryPath, NULL);
+        if (path) {
+            update(path);
+            (*env)->ReleaseStringUTFChars(env, ldLibraryPath, path);
+        }
+    } else {
+        LOGE("setLdLibraryPath: no loader update entry point; retaining current search path");
+    }
+    dlclose(lib);
 }
 
 JNIEXPORT jboolean JNICALL Java_net_kdt_pojavlaunch_utils_JREUtils_dlopen(JNIEnv *env, jclass clazz, jstring name) {
-	const char *nameUtf = (*env)->GetStringUTFChars(env, name, 0);
+    if (!name) return JNI_FALSE;
+    const char *nameUtf = (*env)->GetStringUTFChars(env, name, 0);
+    if (!nameUtf) return JNI_FALSE;
 	void* handle = dlopen(nameUtf, RTLD_GLOBAL | RTLD_LAZY);
 	if (!handle) {
 		LOGE("dlopen %s failed: %s", nameUtf, dlerror());
@@ -118,44 +136,31 @@ JNIEXPORT jboolean JNICALL Java_net_kdt_pojavlaunch_utils_JREUtils_dlopen(JNIEnv
 }
 
 JNIEXPORT jint JNICALL Java_net_kdt_pojavlaunch_utils_JREUtils_chdir(JNIEnv *env, jclass clazz, jstring nameStr) {
-	const char *name = (*env)->GetStringUTFChars(env, nameStr, NULL);
+    if (!nameStr) return -1;
+    const char *name = (*env)->GetStringUTFChars(env, nameStr, NULL);
+    if (!name) return -1;
 	int retval = chdir(name);
 	(*env)->ReleaseStringUTFChars(env, nameStr, name);
 	return retval;
 }
 
 JNIEXPORT jint JNICALL Java_net_kdt_pojavlaunch_utils_JREUtils_executeBinary(JNIEnv *env, jclass clazz, jobjectArray cmdArgs) {
-	jclass exception_cls = (*env)->FindClass(env, "java/lang/UnsatisfiedLinkError");
-	jstring execFile = (*env)->GetObjectArrayElement(env, cmdArgs, 0);
-	
-	char *exec_file_c = (char*) (*env)->GetStringUTFChars(env, execFile, 0);
-	void *exec_binary_handle = dlopen(exec_file_c, RTLD_LAZY);
-	
-	// (*env)->ReleaseStringUTFChars(env, ldLibraryPath, ld_library_path_c);
-	(*env)->ReleaseStringUTFChars(env, execFile, exec_file_c);
-	
-	char *exec_error_c = dlerror();
-	if (exec_error_c != NULL) {
-		LOGE("Error: %s", exec_error_c);
-		(*env)->ThrowNew(env, exception_cls, exec_error_c);
-		return -1;
-	}
-	
-	Main_Function_t Main_Function;
-	Main_Function = (Main_Function_t) dlsym(exec_binary_handle, "main");
-	
-	exec_error_c = dlerror();
-	if (exec_error_c != NULL) {
-		LOGE("Error: %s", exec_error_c);
-		(*env)->ThrowNew(env, exception_cls, exec_error_c);
-		return -1;
-	}
-	
-	int cmd_argv = (*env)->GetArrayLength(env, cmdArgs);
-	char **cmd_args_c = convert_to_char_array(env, cmdArgs);
-	int result = Main_Function(cmd_argv, cmd_args_c);
-	free_char_array(env, cmdArgs, cmd_args_c);
-	return result;
+    char **args = convert_to_char_array(env, cmdArgs);
+    if (!args) return -1;
+    int count = (*env)->GetArrayLength(env, cmdArgs);
+    void *lib = dlopen(args[0], RTLD_LAZY);
+    Main_Function_t run = lib ? (Main_Function_t) dlsym(lib, "main") : NULL;
+    if (!run) {
+        jclass error = (*env)->FindClass(env, "java/lang/UnsatisfiedLinkError");
+        if (error) (*env)->ThrowNew(env, error, lib ? "No main entry point" : "Cannot load binary");
+        if (lib) dlclose(lib);
+        free_char_array(args, count);
+        return -1;
+    }
+    int result = run(count, args);
+    free_char_array(args, count);
+    // Keep the library resident: it may have registered callbacks.
+    return result;
 }
 
 // METHOD 2
@@ -172,6 +177,7 @@ JNIEXPORT jint JNICALL Java_net_kdt_pojavlaunch_utils_JREUtils_executeForkedBina
 }
 */
 JNIEnv* get_attached_env(JavaVM* jvm) {
+    if (!jvm) return NULL;
     JNIEnv *jvm_env = NULL;
     jint env_result = (*jvm)->GetEnv(jvm, (void**)&jvm_env, JNI_VERSION_1_4);
     if(env_result == JNI_EDETACHED) {
@@ -189,60 +195,66 @@ JNIEnv* get_attached_env(JavaVM* jvm) {
 // 游戏侧 SDL 拿不到 JNI（日志：Request to get environment variables before JNI is ready）
 // → 在 SDL_Init 里跳到 NULL（SIGSEGV rip=0）。这里每次调用都可补解析。
 // 注意：必须传「当前线程 attach 后」的 env（dvm_env），不能用缓存的 dalvikJNIEnvPtr_ANDROID。
-bool ensureNotifyLauncher(JNIEnv *dvm_env) {
-    if (pojav_environ->bridgeClazz != NULL && pojav_environ->method_notifyLauncher != NULL) return true;
-    if (dvm_env == NULL) return false;
-    if (pojav_environ->bridgeClazz == NULL) {
-        jclass local = (*dvm_env)->FindClass(dvm_env, "org/lwjgl/glfw/CallbackBridge");
-        if (local != NULL) pojav_environ->bridgeClazz = (*dvm_env)->NewGlobalRef(dvm_env, local);
-    }
-    if (pojav_environ->bridgeClazz != NULL) {
-        pojav_environ->method_notifyLauncher = (*dvm_env)->GetStaticMethodID(
-                dvm_env, pojav_environ->bridgeClazz, "notifyLauncher", "(I[I)Z");
-        /* ★ 1.6.6：input_bridge_v3.c 的 JNI_OnLoad 不再预先解析这个方法
-         *   （在 :server 进程里 GetStaticMethodID 会触发 CallbackBridge
-         *   初始化并抛 ExceptionInInitializerError → JNI abort）。
-         *   改在这里按需补上，供抓取状态推送使用。 */
-        if (pojav_environ->method_onGrabStateChanged == NULL) {
-            pojav_environ->method_onGrabStateChanged = (*dvm_env)->GetStaticMethodID(
-                    dvm_env, pojav_environ->bridgeClazz, "onGrabStateChanged", "(Z)V");
+bool ensureNotifyLauncher(JNIEnv *env) {
+    if (!env || !pojav_environ) return false;
+    if (!pojav_environ->bridgeClazz) {
+        jclass local = (*env)->FindClass(env, "org/lwjgl/glfw/CallbackBridge");
+        if (local) {
+            pojav_environ->bridgeClazz = (*env)->NewGlobalRef(env, local);
+            (*env)->DeleteLocalRef(env, local);
         }
+        if (!pojav_environ->bridgeClazz) goto fail;
     }
-    if ((*dvm_env)->ExceptionCheck(dvm_env)) {
-                (*dvm_env)->ExceptionDescribe(dvm_env);
-        (*dvm_env)->ExceptionClear(dvm_env);
+    jclass bridge = pojav_environ->bridgeClazz;
+    if (!pojav_environ->method_notifyLauncher) {
+        pojav_environ->method_notifyLauncher = (*env)->GetStaticMethodID(env, bridge, "notifyLauncher", "(I[I)Z");
+        if (!pojav_environ->method_notifyLauncher) goto fail;
     }
-        return pojav_environ->bridgeClazz != NULL && pojav_environ->method_notifyLauncher != NULL;
+    // Resolve only on demand on ART. A missing optional grab listener must
+    // not leave a pending exception or disable the normal SDL callback.
+    if (!pojav_environ->method_onGrabStateChanged) {
+        pojav_environ->method_onGrabStateChanged = (*env)->GetStaticMethodID(env, bridge, "onGrabStateChanged", "(Z)V");
+        if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    }
+    return true;
+fail:
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionDescribe(env);
+        (*env)->ExceptionClear(env);
+    }
+    return false;
 }
 
-// 1.1.1：由 sdl_hook.c 的 sdlInitSubSystemPrepare 调用，转发给 Java 侧
-// CallbackBridge.notifyLauncher(int,int[])（真正加载 SDL3 并绑定 surface）。
-bool notifyLauncher(JNIEnv *dvm_env, int type, int actions[], int len) {
-    // ★ 对齐 FCL：不做 NULL 防御 —— 该防御只会把真实问题（方法未找到）掩盖成静默失败；
-    //   method_notifyLauncher 在 input_bridge_v3.c 的 JNI_OnLoad 里已解析。
-    //   （1.1.3：改为「按需自愈」，解析不到就现场重解析一次，仍失败则如实记日志）
-    if (!ensureNotifyLauncher(dvm_env)) {
-                return false;
+bool notifyLauncher(JNIEnv *env, int type, int actions[], int len) {
+    if (len < 0 || (len && !actions) || !ensureNotifyLauncher(env)) return false;
+    jintArray array = (*env)->NewIntArray(env, len);
+    jboolean result = JNI_FALSE;
+    if (array) {
+        if (len) (*env)->SetIntArrayRegion(env, array, 0, len, actions);
+        if (!(*env)->ExceptionCheck(env)) {
+            result = (*env)->CallStaticBooleanMethod(env, pojav_environ->bridgeClazz,
+                    pojav_environ->method_notifyLauncher, type, array);
+        }
+        (*env)->DeleteLocalRef(env, array);
     }
-    jintArray actionArray = (*dvm_env)->NewIntArray(dvm_env, len);
-    (*dvm_env)->SetIntArrayRegion(dvm_env, actionArray, 0, len, actions);
-    jboolean r = (*dvm_env)->CallStaticBooleanMethod(dvm_env, pojav_environ->bridgeClazz,
-            pojav_environ->method_notifyLauncher, type, actionArray);
-    if ((*dvm_env)->ExceptionCheck(dvm_env)) {
-        (*dvm_env)->ExceptionDescribe(dvm_env);
-        (*dvm_env)->ExceptionClear(dvm_env);
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionDescribe(env);
+        (*env)->ExceptionClear(env);
         return false;
     }
-        return r;
+    return result;
 }
+
 jintArray convertIntArrayJVM(JNIEnv* srcEnv, JNIEnv* dstEnv, jintArray srcIntArray) {
     if (srcIntArray == NULL) {
         return NULL;
     }
     jsize len = (*srcEnv)->GetArrayLength(srcEnv, srcIntArray);
+    if (len == 0) return (*dstEnv)->NewIntArray(dstEnv, 0);
     jint* srcPtr = (*srcEnv)->GetIntArrayElements(srcEnv, srcIntArray, NULL);
+    if (!srcPtr) return NULL;
     jintArray dstIntArray = (*dstEnv)->NewIntArray(dstEnv, len);
-    (*dstEnv)->SetIntArrayRegion(dstEnv, dstIntArray, 0, len, srcPtr);
+    if (dstIntArray) (*dstEnv)->SetIntArrayRegion(dstEnv, dstIntArray, 0, len, srcPtr);
     (*srcEnv)->ReleaseIntArrayElements(srcEnv, srcIntArray, srcPtr, JNI_ABORT);
     return dstIntArray;
 }

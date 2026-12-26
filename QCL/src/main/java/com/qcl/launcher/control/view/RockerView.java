@@ -36,6 +36,7 @@ public class RockerView extends View {
     /** 当前摇杆方向 */
     private Direction tempDirection = Direction.DIRECTION_CENTER;
     private boolean touching = false;
+    private int pointerId = -1;
     private int clickCount = 0;
     private long firstClickTime;
     private float initialPositionX;
@@ -143,101 +144,106 @@ public class RockerView extends View {
     // ==================== 触摸：连续拖动 ====================
 
     public boolean onTouchEvent(MotionEvent event) {
-        float cx = this.getWidth() / 2.0f;
-        float cy = this.getHeight() / 2.0f;
-        float chassisRadius = Math.min(this.getWidth(), this.getHeight()) / 2.0f;
-        float knobRadius = Math.max(6.0f, chassisRadius * this.knobScale);
-        float maxDistance = Math.max(1.0f, chassisRadius - knobRadius);
-
-        switch (event.getActionMasked()) {
-            case MotionEvent.ACTION_DOWN: {
-                if (this.calculateDistance(event.getX(), event.getY(), cx, cy) > chassisRadius) {
-                    break;
-                }
-                this.touching = true;
-                if (this.onShakeListener != null) {
-                    this.onShakeListener.onTouch(this);
-                }
-                this.initialPositionX = this.getX();
-                this.initialPositionY = this.getY();
-                if (this.followType == 1 && this.calculateDistance(event.getX(), event.getY(), cx, cy) <= chassisRadius / 3.0
-                        || this.followType == 2) {
-                    this.setX(this.initialPositionX + event.getX() - cx);
-                    this.setY(this.initialPositionY + event.getY() - cy);
-                }
-                this.refreshView(event, cx, cy, maxDistance);
-                // ★ 双击中心：仅用于回调通知（不再默认发 Shift 蹲下），由上层决定是否处理
-                if (this.calculateDistance(event.getX(), event.getY(), cx, cy) <= maxDistance * 0.5f || this.followType == 2) {
-                    ++this.clickCount;
-                    if (this.clickCount == 1) {
-                        this.firstClickTime = System.currentTimeMillis();
-                    }
-                    if (this.clickCount == 2) {
-                        if (System.currentTimeMillis() - this.firstClickTime <= 500L) {
-                            if (this.onShakeListener != null) {
-                                this.onShakeListener.onCenterDoubleClick(this);
-                            }
-                            this.clickCount = 0;
-                        } else {
-                            this.firstClickTime = System.currentTimeMillis();
-                            this.clickCount = 1;
-                        }
-                    }
-                }
-                break;
+        float cx = getWidth() * 0.5f, cy = getHeight() * 0.5f;
+        float radius = Math.min(cx, cy);
+        float maxDistance = Math.max(1f, radius - Math.max(6f, radius * knobScale));
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            if (touching) cancelGesture();
+            float x = event.getX(), y = event.getY();
+            double distance = calculateDistance(x, y, cx, cy);
+            if (distance > radius) return false;
+            touching = true;
+            pointerId = event.getPointerId(0);
+            if (onShakeListener != null) onShakeListener.onTouch(this);
+            initialPositionX = getX();
+            initialPositionY = getY();
+            if ((followType == 1 && distance <= radius / 3.0) || followType == 2) {
+                setX(initialPositionX + x - cx);
+                setY(initialPositionY + y - cy);
+                // The DOWN still contains coordinates relative to the previous
+                // chassis position. It must not send a movement command.
+                x = cx;
+                y = cy;
+                distance = 0;
             }
-            case MotionEvent.ACTION_MOVE: {
-                if (!this.touching) {
-                    break;
+            refreshView(x, y, cx, cy, maxDistance);
+            if (doubleClick && distance <= maxDistance * 0.5f) {
+                long now = event.getEventTime();
+                if (clickCount == 1 && now >= firstClickTime && now - firstClickTime <= 500L) {
+                    if (onShakeListener != null) onShakeListener.onCenterDoubleClick(this);
+                    clickCount = 0;
+                } else {
+                    clickCount = 1;
+                    firstClickTime = now;
                 }
-                this.refreshView(event, cx, cy, maxDistance);
-                break;
             }
-            case MotionEvent.ACTION_UP:
-            case MotionEvent.ACTION_CANCEL: {
-                if (!this.touching) {
-                    break;
-                }
-                if (this.tempDirection != Direction.DIRECTION_CENTER) {
-                    this.tempDirection = Direction.DIRECTION_CENTER;
-                    if (this.onShakeListener != null) {
-                        this.onShakeListener.onShake(this, this.tempDirection);
-                    }
-                }
-                if (this.followType != 0) {
-                    this.setX(this.initialPositionX);
-                    this.setY(this.initialPositionY);
-                }
-                if (this.onShakeListener != null) {
-                    this.onShakeListener.onFinish(this);
-                }
-                this.touching = false;
-                this.knobX = cx;
-                this.knobY = cy;
-                this.invalidate();
-                break;
+        } else if (touching) {
+            int index = event.findPointerIndex(pointerId);
+            if (index < 0 || action == MotionEvent.ACTION_CANCEL) {
+                cancelGesture();
+            } else if (action == MotionEvent.ACTION_UP || (action == MotionEvent.ACTION_POINTER_UP
+                    && index == event.getActionIndex())) {
+                releasePointer();
+            } else if (action == MotionEvent.ACTION_MOVE) {
+                refreshView(event.getX(index), event.getY(index), cx, cy, maxDistance);
             }
         }
         return true;
     }
 
+    private void releasePointer() {
+        if (!touching) return;
+        touching = false;
+        pointerId = -1;
+        if (tempDirection != Direction.DIRECTION_CENTER) {
+            tempDirection = Direction.DIRECTION_CENTER;
+            if (onShakeListener != null) onShakeListener.onShake(this, tempDirection);
+        }
+        if (followType != 0) {
+            setX(initialPositionX);
+            setY(initialPositionY);
+        }
+        if (onShakeListener != null) onShakeListener.onFinish(this);
+        knobX = getWidth() * .5f;
+        knobY = getHeight() * .5f;
+        invalidate();
+    }
+
+    public void cancelGesture() {
+        clickCount = 0;
+        releasePointer();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (!focused) cancelGesture();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        cancelGesture();
+        super.onDetachedFromWindow();
+    }
+
     /**
      * ★ 核心：把手指位置映射为「杆头位置（限制在 maxDistance 内）」+「方向分段」。
      */
-    private void refreshView(MotionEvent event, float cx, float cy, float maxDistance) {
-        float dx = event.getX() - cx;
-        float dy = event.getY() - cy;
+    private void refreshView(float x, float y, float cx, float cy, float maxDistance) {
+        float dx = x - cx;
+        float dy = y - cy;
         float len = (float) Math.sqrt(dx * dx + dy * dy);
         if (len <= maxDistance || len == 0.0f) {
-            this.knobX = event.getX();
-            this.knobY = event.getY();
+            this.knobX = x;
+            this.knobY = y;
         } else {
             // 超出范围 → 杆头钉在圆周上
             this.knobX = cx + maxDistance * dx / len;
             this.knobY = cy + maxDistance * dy / len;
         }
         this.invalidate();
-        this.setDirection(event, cx, cy, maxDistance);
+        this.setDirection(dx, dy, maxDistance);
     }
 
     private double calculateDistance(float xPri, float yPri, float xSec, float ySec) {
@@ -251,9 +257,7 @@ public class RockerView extends View {
     }
 
     /** 8 方向分段（与原来一致；死区 = 中心 30% 半径内视为居中） */
-    private void setDirection(MotionEvent event, float cx, float cy, float maxDistance) {
-        float lenX = event.getX() - cx;
-        float lenY = event.getY() - cy;
+    private void setDirection(float lenX, float lenY, float maxDistance) {
         float lenXY = (float) Math.sqrt(lenX * lenX + lenY * lenY);
         // ★ 死区：中心 30% 内不触发方向（避免手指微抖导致乱走）
         if (lenXY < maxDistance * 0.3f || lenXY == 0.0f) {
@@ -265,7 +269,7 @@ public class RockerView extends View {
             }
             return;
         }
-        double radian = Math.acos(lenX / lenXY) * (lenY < 0.0f ? -1 : 1);
+        double radian = Math.atan2(lenY, lenX);
         double angle = this.radian2Angle(radian);
         Direction dir = this.tempDirection;
         if ((0.0 <= angle && ANGLE_8D_OF_0P > angle) || (ANGLE_8D_OF_7P <= angle && 360.0 > angle)) {

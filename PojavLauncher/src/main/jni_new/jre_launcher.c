@@ -91,24 +91,19 @@ static const char** const_appclasspath = NULL;
 static const jboolean const_javaw = JNI_FALSE;
 static const jboolean const_cpwildcard = JNI_TRUE;
 static const jint const_ergo_class = 0; // DEFAULT_POLICY
-static struct sigaction old_sa[NSIG];
+// Normal builds leave signals to Android and HotSpot. The old fallback
+// treated SIG_DFL and SIG_IGN as callable pointers, including on SIGPIPE.
+#ifdef TRY_SIG2JVM
+#include <signal.h>
+static int (*JVM_handle_linux_signal)(int, siginfo_t *, void *, int);
 
-void (*__old_sa)(int signal, siginfo_t *info, void *reserved);
-int (*JVM_handle_linux_signal)(int signo, siginfo_t* siginfo, void* ucontext, int abort_if_unrecognized);
-
-void android_sigaction(int signal, siginfo_t *info, void *reserved) {
-  printf("process killed with signal %d code %p addr %p\n", signal,info->si_code,info->si_addr);
-  if (JVM_handle_linux_signal == NULL) { // should not happen, but still
-      __old_sa = old_sa[signal].sa_sigaction;
-      __old_sa(signal,info,reserved);
-      exit(1);
-  } else {
-      // Based on https://github.com/PojavLauncherTeam/openjdk-multiarch-jdk8u/blob/aarch64-shenandoah-jdk8u272-b10/hotspot/src/os/linux/vm/os_linux.cpp#L4688-4693
-      int orig_errno = errno;  // Preserve errno value over signal handler.
-      JVM_handle_linux_signal(signal, info, reserved, true);
-      errno = orig_errno;
-  }
+static void android_sigaction(int sig, siginfo_t *info, void *context) {
+    int saved = errno;
+    JVM_handle_linux_signal(sig, info, context, 1);
+    errno = saved;
 }
+#endif
+
 typedef jint JNI_CreateJavaVM_func(JavaVM **pvm, void **penv, void *args);
 
 typedef jint JLI_Launch_func(int argc, char ** argv, /* main argc, argc */
@@ -132,10 +127,8 @@ static jint launchJVM(int margc, char** margv) {
    //   LOGD/LOGE 走 logcat，而 logcat 在 :server 子进程里可能读不到。
    //   现在同时写 stderr（会被 Java 侧的日志线程收进 qcl-launch.log）。
    NLOGI("[native] launchJVM 开始，argc=%d", margc);
-   for (int i = 0; i < margc && i < 12; i++) {
-       NLOGI("[native]   argv[%d] = %s", i, margv[i] ? margv[i] : "(null)");
-   }
-
+   // Arguments can include credentials or private server options.
+   // Keep the argument count and loader diagnostics, never argument values.
    const char* ldpath = getenv("LD_LIBRARY_PATH");
    NLOGI("[native] LD_LIBRARY_PATH = %s", ldpath ? ldpath : "(null)");
    const char* jhome = getenv("JAVA_HOME");
@@ -160,6 +153,7 @@ static jint launchJVM(int margc, char** margv) {
 
    if (NULL == pJLI_Launch) {
        NLOGE("JLI_Launch = NULL");
+       dlclose(libjli);
        return -1;
    }
 
@@ -193,102 +187,38 @@ static jint launchJVM(int margc, char** margv) {
  * Signature: ([Ljava/lang/String;)I
  */
 JNIEXPORT jint JNICALL Java_com_oracle_dalvik_VMLauncher_launchJVM(JNIEnv *env, jclass clazz, jobjectArray argsArray) {
-    /* ★★★ 1.6.6：**把 args 里的 --gameDir 解析出来，设成 QCL_NATIVE_LOG 的目录基准**。
-     *
-     * 为什么必须在这里做：native_log() 只在 getenv("QCL_NATIVE_LOG") 有值时才写文件，
-     * 而 Java 侧从来没设过这个变量（全工程搜 QCL_NATIVE_LOG 只有本文件）。
-     * 结果是：服务端起不来时，native 的每一步诊断只进 logcat，
-     * 存进 <serverDir>/qcl-launch.log 的日志仍然断在"调用 launchAPIInstaller"那一行 ——
-     * 玩家和我们看到的都只是"无输出"，看不出卡在哪。
-     *
-     * 这里从 JVM 自己的参数里找 --gameDir（服务端启动时 QCL 一定会传），
-     * 拼成 <gameDir>/qcl-launch.log 后 setenv，native_log() 就会往同一个文件追加。
-     */
-    if (argsArray != NULL) {
-        jsize n = (*env)->GetArrayLength(env, argsArray);
-        const char* gameDir = NULL;
-        for (jsize i = 0; i < n; i++) {
-            jstring js = (jstring)(*env)->GetObjectArrayElement(env, argsArray, i);
-            if (js == NULL) continue;
-            const char* a = (*env)->GetStringUTFChars(env, js, NULL);
-            if (a != NULL) {
-                if (gameDir == NULL && strcmp(a, "--gameDir") == 0 && i + 1 < n) {
-                    jstring jd = (jstring)(*env)->GetObjectArrayElement(env, argsArray, i + 1);
-                    if (jd != NULL) {
-                        const char* d = (*env)->GetStringUTFChars(env, jd, NULL);
-                        if (d != NULL) {
-                            gameDir = strdup(d);
-                            (*env)->ReleaseStringUTFChars(env, jd, d);
-                        }
-                        (*env)->DeleteLocalRef(env, jd);
-                    }
-                }
-                (*env)->ReleaseStringUTFChars(env, js, a);
-            }
-            (*env)->DeleteLocalRef(env, js);
-        }
-        if (gameDir != NULL) {
-            char logPath[4096];
-            snprintf(logPath, sizeof(logPath), "%s/qcl-launch.log", gameDir);
-            setenv("QCL_NATIVE_LOG", logPath, 1);
-            /* 这行会立刻写进文件，用来确认日志链路是通的 */
-            NLOGI("[native] QCL_NATIVE_LOG = %s （native 日志已接入该文件）", logPath);
-            free((void*)gameDir);
-        } else {
-            NLOGI("[native] 未在 JVM 参数里找到 --gameDir，native 日志只进 logcat");
-        }
-    }
-
-#ifdef TRY_SIG2JVM
-  void* libjvm = dlopen("libjvm.so", RTLD_LAZY | RTLD_GLOBAL);
-  if (NULL == libjvm) {
-      LOGE("JVM lib = NULL: %s", dlerror());
-      return -1;
-  }
-  JVM_handle_linux_signal = dlsym(libjvm, "JVM_handle_linux_signal");
-#endif
-
-   jint res = 0;
-   // int i;
-   //Prepare the signal trapper
-   struct sigaction catcher;
-   memset(&catcher,0,sizeof(sigaction));
-   catcher.sa_sigaction = android_sigaction;
-   catcher.sa_flags = SA_SIGINFO|SA_RESTART;
-   // SA_RESETHAND;
-#define CATCHSIG(X) sigaction(X, &catcher, &old_sa[X])
-    CATCHSIG(SIGILL);
-    CATCHSIG(SIGABRT);
-    CATCHSIG(SIGBUS);
-    CATCHSIG(SIGFPE);
-#ifdef TRY_SIG2JVM
-    CATCHSIG(SIGSEGV);
-#endif
-    CATCHSIG(SIGSTKFLT);
-    CATCHSIG(SIGPIPE);
-    CATCHSIG(SIGXFSZ);
-   //Signal trapper ready
-
-    // Save dalvik JNIEnv pointer for JVM launch thread
-    dalvikJNIEnvPtr_ANDROID = env;
-
-    if (argsArray == NULL) {
-        LOGE("Args array null, returning");
-        //handle error
-        return 0;
-    }
-
-    int argc = (*env)->GetArrayLength(env, argsArray);
     char **argv = convert_to_char_array(env, argsArray);
+    if (!argv) {
+        LOGE("Cannot launch JVM with missing or invalid arguments");
+        return -1;
+    }
+    int argc = (*env)->GetArrayLength(env, argsArray);
+    // Reuse the validated argument copy rather than pinning all JNI strings
+    // for the lifetime of the VM. Preserve the server's per-instance log.
+    for (int i = 0; i + 1 < argc; ++i) {
+        if (strcmp(argv[i], "--gameDir") != 0 || !argv[i + 1][0]) continue;
+        char logPath[4096];
+        int n = snprintf(logPath, sizeof(logPath), "%s/qcl-launch.log", argv[i + 1]);
+        if (n > 0 && (size_t) n < sizeof(logPath)) setenv("QCL_NATIVE_LOG", logPath, 1);
+        break;
+    }
 
-    LOGD("Done processing args");
+#ifdef TRY_SIG2JVM
+    void *libjvm = dlopen("libjvm.so", RTLD_LAZY | RTLD_GLOBAL);
+    if (libjvm) JVM_handle_linux_signal = dlsym(libjvm, "JVM_handle_linux_signal");
+    if (JVM_handle_linux_signal) {
+        struct sigaction catcher = {0};
+        sigemptyset(&catcher.sa_mask);
+        catcher.sa_sigaction = android_sigaction;
+        catcher.sa_flags = SA_SIGINFO | SA_RESTART;
+        const int signals[] = {SIGILL, SIGABRT, SIGBUS, SIGFPE, SIGSEGV, SIGPIPE, SIGXFSZ};
+        for (size_t i = 0; i < sizeof(signals) / sizeof(signals[0]); ++i)
+            sigaction(signals[i], &catcher, NULL);
+    }
+#endif
 
-    res = launchJVM(argc, argv);
-
-    LOGD("Going to free args");
-    free_char_array(env, argsArray, argv);
-
-    LOGD("Free done");
-
-    return res;
+    dalvikJNIEnvPtr_ANDROID = env;
+    jint result = launchJVM(argc, argv);
+    free_char_array(argv, argc);
+    return result;
 }
