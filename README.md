@@ -48,10 +48,10 @@
 <div align="center">
   <a href=".github/images/qcl-home-day.png"><img src=".github/images/qcl-home-day.png" width="30%" alt="QCL 浅色首页"></a>
   <a href=".github/images/qcl-home-night.png"><img src=".github/images/qcl-home-night.png" width="30%" alt="QCL 深色首页"></a>
-  <a href=".github/images/qcl-gameplay.png"><img src=".github/images/qcl-gameplay.png" width="30%" alt="较早版本的 QCL 游戏内画面"></a>
+  <a href=".github/images/qcl-indev-zh-menu.png"><img src=".github/images/qcl-indev-zh-menu.png" width="30%" alt="Minecraft Indev 中文主菜单"></a>
 </div>
 
-<p align="center"><sub>浅色首页 · 深色首页（QCL 1.7.6 界面预览）· Minecraft Indev（早期 QCL 运行截图）</sub></p>
+<p align="center"><sub>浅色首页 · 深色首页（QCL 1.7.6 界面预览）· Minecraft Indev 中文主菜单（早期 QCL 运行截图）</sub></p>
 
 ---
 
