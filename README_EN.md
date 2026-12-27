@@ -1,0 +1,151 @@
+<div align="center">
+    <img width="88" src="icon.png"></img>
+</div>
+
+<h1 align="center">QCL · Quanta Craft Launcher</h1>
+<h3 align="center">An Android launcher for Minecraft: Java Edition</h3>
+
+<div align="center">
+
+[![License](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
+![Platform](https://img.shields.io/badge/Platform-Android%208.0%2B-3DDC84)
+![Version](https://img.shields.io/badge/Version-1.7.5%20%2F%20377-orange)
+![Java](https://img.shields.io/badge/Java-8%20%2F%2017%20%2F%2021%20%2F%2025-red)
+
+</div>
+
+🌍 **Language**
+[简体中文](./README.md) | English
+
+---
+
+> ✨ **About**
+> Quanta Craft Launcher (QCL) is an Android launcher for Minecraft: Java Edition. It focuses on making **ancient versions (pre-classic → beta → RC)** installable and launchable, while supporting the latest 26.x versions as well. Since 1.1.1 the launch / render / input / Java-runtime pipeline has been self-built, with [FCL](https://github.com/FCL-Team/FoldCraftLauncher) as a reference.
+
+---
+
+## 🚀 Features
+
+✅ **All versions**
+- From **pre-classic / classic / indev / infdev / alpha / beta / RC** up to **26.x**
+- Ships **258 archived ancient builds** from the archaeological community (builds that were never archived cannot be provided)
+- Loaders: Forge / NeoForge / Fabric / Quilt / Cleanroom / Legacy Fabric / ModLoader / Babric
+
+⚙️ **Highlights**
+- **Bundled Java runtimes** (Java 8 / 17 / 21 / 25), auto-selected by device ABI and version requirement
+- **Switchable renderers** (hold the launch button): Krypton Wrapper (default) / Holy-GL4ES / Zink / VirGL / Freedreno / VGPU / MobileGlues (bundled)
+- **Virtual mouse + custom control layout**; separated aiming and mining touch handling (1.7.5 rewrote the view pipeline)
+- **Save management**, including indev / infdev save round-trip, import and export
+- **Download center**: versions, mods, resource packs, modpacks, shaders and worlds
+- **On-device server hosting**: create / start / view logs / control a server (separate `:server` process)
+- **Accounts**: Microsoft login, offline accounts, third-party external login (authlib-injector)
+- **Theming**: custom wallpaper, light / dark themes, accent colors, 3D skin preview
+
+---
+
+## 🎮 Screenshots
+
+<div align="center">
+  <img src=".github/images/qcl-home-day.png" width="84%" alt="Home">
+  <br>
+  <img src=".github/images/qcl-versions.png" width="30%" alt="Instances">
+  <img src=".github/images/qcl-download.png" width="30%" alt="Download center">
+  <img src=".github/images/qcl-settings.png" width="30%" alt="Settings">
+</div>
+
+---
+
+## 📥 Download
+
+Get installers from [GitHub Releases](https://github.com/ALLEN201123/Quanta-Craft-Launcher/releases/latest) and **pick the APK for your device architecture**:
+
+| ABI | Target |
+|---|---|
+| **arm64** | Most 64-bit Android phones (recommended) |
+| **arm** | Older 32-bit devices |
+| **x86_64** | 64-bit x86 emulators (MuMu, etc.) |
+| **x86** | 32-bit x86 emulators |
+| **universal** | When unsure (larger; emulators may pick the wrong ABI) |
+
+- Current version: **1.7.5** (versionCode 377), package `com.qcl.launcher`
+- Android 8.0+ (minSdk 26); back up important worlds before upgrading
+
+---
+
+## 📝 Release notes
+
+1.7.5 focuses on camera and multitouch fixes:
+
+- Fixed large camera jumps when leaving the pause screen or opening/closing the inventory
+- Hold to mine with one finger and swipe to look with another; movement of the mining finger no longer adds to the swipe; lifting the aiming finger keeps mining active
+- Fixed pointer reordering, stuck joystick input, repeated custom button presses, duplicate hardware keyboard events and stale gestures after resuming
+- Improved error handling during startup, surface recreation and renderer initialization
+
+> Per-version changelogs are published on [GitHub Releases](https://github.com/ALLEN201123/Quanta-Craft-Launcher/releases); this page does not list every version.
+
+### Recent highlights
+
+- **1.7.5**: camera & multitouch fixes
+- **1.7.3**: FCL-style download panel, install-success dialog for archived versions, auto-refresh and color fixes for the version list
+- **1.7.2**: fixed corrupted colors on ancient versions (gl4es / Krypton `GL_C3F_V3F` vertex count)
+- **1.7.0**: fixed 11w49a / 11w50a / 12w01a launch (language code casing), support for 26.4
+- **1.6.6**: on-device server hosting (vanilla / Paper / Purpur / Fabric / Quilt / Forge / NeoForge), multiplayer and console
+
+---
+
+## ❓ FAQ
+
+**Do I need a genuine account?**
+Microsoft login is supported, as are offline accounts and third-party external login (authlib-injector). This project does not include Minecraft game files or assets.
+
+**Do ancient versions show Chinese?**
+Yes. Ancient versions (classic / indev / infdev / alpha / beta, etc.) ship with Chinese patches, translated UI and fonts.
+
+**Why are there multiple APKs?**
+Different devices have different ABIs. Pick the matching single-ABI build; emulator users should pick x86_64.
+
+**Where do I see what changed in each version?**
+[GitHub Releases](https://github.com/ALLEN201123/Quanta-Craft-Launcher/releases).
+
+---
+
+## 🛠 Build
+
+```bash
+export JAVA_HOME=/path/to/jdk-17
+./gradlew :QCL:assembleRelease -Darch=arm64
+# output: QCL/build_alt/outputs/apk/release/QCL-release-<version>-<abi>.apk
+```
+
+- Toolchain: Gradle 7.3.3 / **JDK 17** / NDK 27.3.13750724 / compileSdk 34 / minSdk 26
+- Signing: release builds read signing inputs from environment variables (`QCL_SIGN_STORE` / `QCL_SIGN_STORE_PASS` / `QCL_SIGN_ALIAS` / `QCL_SIGN_KEY_PASS`); the keystore is not committed
+- Runtimes: `QCL/src/main/assets/app_runtime/java/` bundles Java 8 / 17 / 21 / 25
+
+---
+
+## 📜 License
+
+Licensed under **[GNU GPL-3.0](LICENSE)**. Distributing an APK requires providing the corresponding source.
+
+Third-party components and their licenses are listed in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+
+---
+
+## 🤝 Credits
+
+- [HMCL](https://github.com/HMCL-dev/HMCL) / [HMCL-PE](https://github.com/Tungs-HMCL/HMCL-PE): historical origin (code base of 1.1.0 and earlier)
+- [PojavLauncher](https://github.com/PojavLauncherTeam/PojavLauncher) / [Amethyst-Android](https://github.com/AngelAuraMC/Amethyst-Android): JVM launch and LWJGL port
+- [Boat](https://github.com/AOF-Dev/Boat): another launch backend and lwjgl2 port
+- [FoldCraftLauncher (FCL)](https://github.com/FCL-Team/FoldCraftLauncher): reference for the launch / render / input / runtime architecture since 1.1.1
+- [Terracotta](https://github.com/burningtnt/Terracotta) + [EasyTier](https://github.com/EasyTier/EasyTier): multiplayer networking
+- [GL4ES](https://github.com/ptitSeb/gl4es) / [NG-GL4ES](https://github.com/ShirosakiMio/NG-GL4ES): OpenGL → GLES translation
+- [authlib-injector](https://github.com/yushijinhun/authlib-injector): third-party authentication
+- [BMCLAPI](https://bmclapi2.bangbang93.com/): download mirror
+
+---
+
+## ⚠️ Disclaimer
+
+- This project **does not include Minecraft game files or assets**. A genuine account (or self-created offline account) is required.
+- QCL is an independent third-party project, not affiliated with, endorsed by, or authorized by Mojang Studios or Microsoft.
+- Multiplayer (Terracotta) is restricted to mainland China.
