@@ -67,14 +67,14 @@ Get installers from [GitHub Releases](https://github.com/ALLEN201123/Quanta-Craf
 | **x86** | 32-bit x86 emulators |
 | **universal** | When unsure (larger; emulators may pick the wrong ABI) |
 
-- Latest stable release: **1.7.5** (versionCode 377); the `main` branch is at **1.7.6** (versionCode 378, unreleased / in development)
+- Latest stable release: **[1.7.6](https://github.com/ALLEN201123/Quanta-Craft-Launcher/releases/tag/v1.7.6)** (versionCode 378)
 - Package `com.qcl.launcher`, Android 8.0+ (minSdk 26); back up important worlds before upgrading
 
 ---
 
 ## 📝 Release notes
 
-### 1.7.6 (in development, not released)
+### 1.7.6 (current stable)
 
 - Reworked home: navigation, announcements and launch area; two-column navigation on short displays
 - Refreshed light/dark colors, version list, settings, dialogs and button states
@@ -83,7 +83,7 @@ Get installers from [GitHub Releases](https://github.com/ALLEN201123/Quanta-Craf
 - Loader detection follows the actual launch config; small-screen download filters scroll
 - Classic layout keeps its central 3D character and bottom version picker
 
-### 1.7.5 (current stable)
+### 1.7.5
 
 - Fixed large camera jumps when leaving the pause screen or opening/closing the inventory
 - Hold to mine with one finger and swipe to look with another; movement of the mining finger no longer adds to the swipe
@@ -94,7 +94,7 @@ Get installers from [GitHub Releases](https://github.com/ALLEN201123/Quanta-Craf
 
 ### Recent highlights
 
-- **1.7.6**: mobile UI and download management rework (in development, unreleased)
+- **[1.7.6](https://github.com/ALLEN201123/Quanta-Craft-Launcher/releases/tag/v1.7.6)**: Redesigned mobile UI and download manager. Now available.
 - **1.7.5**: camera & multitouch fixes
 - **1.7.3**: FCL-style download panel, install-success dialog for archived versions, auto-refresh and color fixes for the version list
 - **1.7.2**: fixed corrupted colors on ancient versions (gl4es / Krypton `GL_C3F_V3F` vertex count)
@@ -104,12 +104,6 @@ Get installers from [GitHub Releases](https://github.com/ALLEN201123/Quanta-Craf
 ---
 
 ## ❓ FAQ
-
-**Do I need a genuine account?**
-Microsoft login is supported, as are offline accounts and third-party external login (authlib-injector). This project does not include Minecraft game files or assets.
-
-**Do ancient versions show Chinese?**
-Yes. Ancient versions (classic / indev / infdev / alpha / beta, etc.) ship with Chinese patches, translated UI and fonts.
 
 **Why are there multiple APKs?**
 Different devices have different ABIs. Pick the matching single-ABI build; emulator users should pick x86_64.
