@@ -1,12 +1,12 @@
 {
   "latestRelease": {
-    "versionCode": 376,
-    "versionName": "1.7.4",
-    "date": "2026-12-19",
+    "versionCode": 377,
+    "versionName": "1.7.5",
+    "date": "2026-12-27",
     "url": [
-      "https://github.com/ALLEN201123/Quanta-Craft-Launcher/releases/download/v1.7.4/QCL-release-1.7.4-all.apk"
+      "https://github.com/ALLEN201123/Quanta-Craft-Launcher/releases/download/v1.7.5/QCL-release-1.7.5-all.apk"
     ],
-    "updateLog": "【QCL 1.7.4】\n\n本版回退了 1.7.1 的账号门禁调整，恢复 1.7.0 时的账号行为：\n\n· 离线模式入口直接可见，无需先登录正版账号即可添加与启动离线账号；\n· 第三方外置登录（authlib-injector）入口恢复；\n· 开服默认恢复为离线验证（online-mode=false），与 1.7.0 一致；\n· 微软正版登录入口照常保留；\n· 微软 OAuth client_id 仍为构建期注入（不写死在源码里），构建值切回 HMCL PE / PojavLauncher 的公开 client_id。\n\n1.7.2 的远古版本色块修复与 1.7.3 的下载面板、版本列表修复都保留。",
+    "updateLog": "【QCL 1.7.5】视角与多指操作修复\n\n• 修复退出 ESC 暂停界面、打开或关闭背包时，镜头突然大幅偏转的问题。\n• 分开挖掘与转向：一指长按挖掘、另一指滑屏时，挖掘指的小幅移动不再叠加到视角。松开转向指后可以继续挖掘。\n• 修正多指换位、摇杆松开、自定义按键连点、实体键盘重复输入和切回游戏时的残留操作。\n• 改进游戏启动、窗口恢复和部分渲染后端的错误处理。\n\n选择安装包时，请按设备架构下载。常见 64 位手机选 arm64，64 位 x86 模拟器选 x86_64。",
     "netdiskUrl": ""
   },
   "latestPrerelease": null
