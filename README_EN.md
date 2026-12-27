@@ -46,12 +46,12 @@
 ## 🎮 Screenshots
 
 <div align="center">
-  <img src=".github/images/qcl-home-day.png" width="84%" alt="Home">
-  <br>
-  <img src=".github/images/qcl-versions.png" width="30%" alt="Instances">
-  <img src=".github/images/qcl-download.png" width="30%" alt="Download center">
-  <img src=".github/images/qcl-settings.png" width="30%" alt="Settings">
+  <a href=".github/images/qcl-home-day.png"><img src=".github/images/qcl-home-day.png" width="30%" alt="QCL light home screen"></a>
+  <a href=".github/images/qcl-home-night.png"><img src=".github/images/qcl-home-night.png" width="30%" alt="QCL dark home screen"></a>
+  <a href=".github/images/qcl-gameplay.png"><img src=".github/images/qcl-gameplay.png" width="30%" alt="Gameplay captured with an earlier version of QCL"></a>
 </div>
+
+<p align="center"><sub>Light home · Dark home (QCL 1.7.6 UI previews) · Minecraft Indev (captured with an earlier QCL version)</sub></p>
 
 ---
 
