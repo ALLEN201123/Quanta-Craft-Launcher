@@ -9,7 +9,7 @@
 
 [![License](https://badgen.net/badge/License/GPL-3.0/blue)](LICENSE)
 ![Platform](https://badgen.net/badge/Platform/Android%208.0%2B/green)
-![Version](https://badgen.net/badge/Version/1.7.5%20%2F%20377/orange)
+![Version](https://badgen.net/badge/Version/1.7.6%20%2F%20378/orange)
 ![Java](https://badgen.net/badge/Java/8%2F17%2F21%2F25/red)
 
 </div>
@@ -67,14 +67,23 @@
 | **x86** | 32 位 x86 模拟器 |
 | **universal** | 不确定架构时使用（体积较大，模拟器上可能选错 ABI） |
 
-- 当前版本：**1.7.5**（versionCode 377），包名 `com.qcl.launcher`
-- Android 8.0+（minSdk 26）；建议升级前备份重要存档
+- 最新正式版：**1.7.5**（versionCode 377）；`main` 分支代码已到 **1.7.6**（versionCode 378，开发中，待发布）
+- 包名 `com.qcl.launcher`，Android 8.0+（minSdk 26）；建议升级前备份重要存档
 
 ---
 
 ## 📝 更新说明
 
-本版（1.7.5）主要修复视角与多指操作：
+### 1.7.6（开发中，尚未发布）
+
+- 首页重做：分为导航、公告和启动区，矮屏采用双列导航，进入二级页后让出右侧空间
+- 日夜配色、版本列表、设置、弹窗与按钮状态调整
+- 修复下载进度丢失、取消时误操作其他任务组、旧界面监听残留
+- 实例重命名保留额外 JSON / JAR 与存档；修复快速切换目录时旧列表回写
+- 按实际启动配置识别加载器；小屏下载筛选可滑动
+- 经典排版保留中央 3D 人物与底部版本选择
+
+### 1.7.5（当前正式版）
 
 - 修复退出 ESC 暂停界面、打开/关闭背包时镜头突然大幅偏转的问题
 - 一指长按挖掘、另一指滑屏转向时，挖掘指的小幅移动不再叠加到视角；松开转向指可继续挖掘
@@ -85,6 +94,7 @@
 
 ### 近期重要更新
 
+- **1.7.6**：手机界面与下载管理重做（开发中，待发布）
 - **1.7.5**：视角与多指操作修复（ESC / 背包镜头跳变、挖掘转向分离、输入残留）
 - **1.7.3**：下载管理面板 FCL 化、归档版安装成功弹窗、版本列表自动刷新与配色修复
 - **1.7.2**：远古版本（Classic 等）色块 / 天空三角乱色修复（重编 gl4es / Krypton 的 `GL_C3F_V3F` 顶点数）

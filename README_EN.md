@@ -9,7 +9,7 @@
 
 [![License](https://badgen.net/badge/License/GPL-3.0/blue)](LICENSE)
 ![Platform](https://badgen.net/badge/Platform/Android%208.0%2B/green)
-![Version](https://badgen.net/badge/Version/1.7.5%20%2F%20377/orange)
+![Version](https://badgen.net/badge/Version/1.7.6%20%2F%20378/orange)
 ![Java](https://badgen.net/badge/Java/8%2F17%2F21%2F25/red)
 
 </div>
@@ -67,24 +67,34 @@ Get installers from [GitHub Releases](https://github.com/ALLEN201123/Quanta-Craf
 | **x86** | 32-bit x86 emulators |
 | **universal** | When unsure (larger; emulators may pick the wrong ABI) |
 
-- Current version: **1.7.5** (versionCode 377), package `com.qcl.launcher`
-- Android 8.0+ (minSdk 26); back up important worlds before upgrading
+- Latest stable release: **1.7.5** (versionCode 377); the `main` branch is at **1.7.6** (versionCode 378, unreleased / in development)
+- Package `com.qcl.launcher`, Android 8.0+ (minSdk 26); back up important worlds before upgrading
 
 ---
 
 ## 📝 Release notes
 
-1.7.5 focuses on camera and multitouch fixes:
+### 1.7.6 (in development, not released)
+
+- Reworked home: navigation, announcements and launch area; two-column navigation on short displays
+- Refreshed light/dark colors, version list, settings, dialogs and button states
+- Fixed lost download progress, cancelling affecting other task groups, and stale listeners
+- Instance renames keep extra JSON / JAR and saves; fixed stale list write-back when switching folders
+- Loader detection follows the actual launch config; small-screen download filters scroll
+- Classic layout keeps its central 3D character and bottom version picker
+
+### 1.7.5 (current stable)
 
 - Fixed large camera jumps when leaving the pause screen or opening/closing the inventory
-- Hold to mine with one finger and swipe to look with another; movement of the mining finger no longer adds to the swipe; lifting the aiming finger keeps mining active
-- Fixed pointer reordering, stuck joystick input, repeated custom button presses, duplicate hardware keyboard events and stale gestures after resuming
+- Hold to mine with one finger and swipe to look with another; movement of the mining finger no longer adds to the swipe
+- Fixed pointer reordering, stuck joystick input, repeated custom button presses, duplicate hardware keyboard events and stale gestures
 - Improved error handling during startup, surface recreation and renderer initialization
 
 > Per-version changelogs are published on [GitHub Releases](https://github.com/ALLEN201123/Quanta-Craft-Launcher/releases); this page does not list every version.
 
 ### Recent highlights
 
+- **1.7.6**: mobile UI and download management rework (in development, unreleased)
 - **1.7.5**: camera & multitouch fixes
 - **1.7.3**: FCL-style download panel, install-success dialog for archived versions, auto-refresh and color fixes for the version list
 - **1.7.2**: fixed corrupted colors on ancient versions (gl4es / Krypton `GL_C3F_V3F` vertex count)
