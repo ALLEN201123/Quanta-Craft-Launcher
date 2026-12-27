@@ -7,10 +7,10 @@
 
 <div align="center">
 
-[![License](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
-![Platform](https://img.shields.io/badge/Platform-Android%208.0%2B-3DDC84)
-![Version](https://img.shields.io/badge/Version-1.7.5%20%2F%20377-orange)
-![Java](https://img.shields.io/badge/Java-8%20%2F%2017%20%2F%2021%20%2F%2025-red)
+[![License](https://badgen.net/badge/License/GPL-3.0/blue)](LICENSE)
+![Platform](https://badgen.net/badge/Platform/Android%208.0%2B/green)
+![Version](https://badgen.net/badge/Version/1.7.5%20%2F%20377/orange)
+![Java](https://badgen.net/badge/Java/8%2F17%2F21%2F25/red)
 
 </div>
 
