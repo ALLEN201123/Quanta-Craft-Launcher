@@ -33,7 +33,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:visibility="invisible"
     android:id="@+id/ui_version_list"
-    android:background="@color/launcher_ui_background"
+    android:background="@drawable/qcl_scene"
     android:orientation="vertical"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -77,7 +77,7 @@
 
             <!-- 刷新（照 FCL @id/refresh：目录列表正下方） -->
             <LinearLayout
-                android:background="@drawable/qcl_button_gray"
+                android:background="@drawable/qcl_ink"
                 android:focusable="true"
                 android:clickable="true"
                 android:id="@+id/refresh_local_version_list"
@@ -112,7 +112,7 @@
 
             <!-- 添加游戏目录（照 FCL @id/new_profile：左栏最底部） -->
             <LinearLayout
-                android:background="@drawable/qcl_button_gray"
+                android:background="@drawable/qcl_ink"
                 android:focusable="true"
                 android:clickable="true"
                 android:id="@+id/start_add_game_directory_ui"
@@ -266,7 +266,7 @@
 
                 <!-- 下载新版本 -->
                 <LinearLayout
-                    android:background="@drawable/qcl_button_gray"
+                    android:background="@drawable/qcl_ink"
                     android:focusable="true"
                     android:clickable="true"
                     android:id="@+id/start_ui_download_minecraft"
@@ -302,7 +302,7 @@
 
                 <!-- 安装整合包 -->
                 <LinearLayout
-                    android:background="@drawable/qcl_button_gray"
+                    android:background="@drawable/qcl_ink"
                     android:focusable="true"
                     android:clickable="true"
                     android:id="@+id/start_install_package_ui"
@@ -338,7 +338,7 @@
 
                 <!-- 全局设置 -->
                 <LinearLayout
-                    android:background="@drawable/qcl_button_gray"
+                    android:background="@drawable/qcl_ink"
                     android:focusable="true"
                     android:clickable="true"
                     android:id="@+id/start_ui_global_setting"

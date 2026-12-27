@@ -86,7 +86,7 @@ extends BaseAdapter {
                 }
                 ((ContentListBean)((ContentListAdapter)ContentListAdapter.this).list.get((int)position)).selected = true;
                 GsonUtils.saveContents(ContentListAdapter.this.list, AppManifest.GAME_FILE_DIRECTORY_DIR + "/game_file_directories.json");
-                new Thread(() -> ((ContentListAdapter)ContentListAdapter.this).activity.uiManager.versionListUI.refreshVersionList()).start();
+                activity.uiManager.versionListUI.directoriesChanged();
                 ContentListAdapter.this.notifyDataSetChanged();
             }
         });
@@ -97,17 +97,15 @@ extends BaseAdapter {
                 this.activity.launcherSetting.gameFileDirectory = this.list.get((int)0).path;
                 GsonUtils.saveLauncherSetting(this.activity.launcherSetting, AppManifest.SETTING_DIR + "/launcher_setting.json");
                 this.list.get((int)0).selected = true;
-                new Thread(() -> this.activity.uiManager.versionListUI.refreshVersionList()).start();
             }
             if (this.list.size() == 0) {
                 this.list.add(new ContentListBean(this.context.getString(R.string.default_game_file_directory_list_pri), AppManifest.DEFAULT_GAME_DIR, true));
                 this.list.add(new ContentListBean(this.context.getString(R.string.default_game_file_directory_list_sec), AppManifest.INNER_GAME_DIR, false));
                 this.activity.launcherSetting.gameFileDirectory = this.list.get((int)0).path;
                 GsonUtils.saveLauncherSetting(this.activity.launcherSetting, AppManifest.SETTING_DIR + "/launcher_setting.json");
-                new Thread(() -> this.activity.uiManager.versionListUI.refreshVersionList()).start();
             }
             GsonUtils.saveContents(this.list, AppManifest.GAME_FILE_DIRECTORY_DIR + "/game_file_directories.json");
-            this.notifyDataSetChanged();
+            activity.uiManager.versionListUI.directoriesChanged();
         });
         return convertView;
     }

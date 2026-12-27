@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <dimen name="text_size_small">10sp</dimen>
+    <dimen name="text_size_small">11sp</dimen>
     <dimen name="text_size_middle">13sp</dimen>
     <dimen name="text_size_big">20sp</dimen>
 
@@ -16,7 +16,7 @@
          ★ 每一档都保证「左栏 + 右栏 + 中间内容区」三者不重叠、不溢出屏幕。
          ★ 垂直方向不用分档：整块内容约 210dp 高（头像 52 + 文字 + 启动区 + 底部按钮），
            远小于任何可用高度，且 gravity=end|bottom 从底部往上堆，不会顶出屏幕。 -->
-    <dimen name="qcl_right_panel_width">210dp</dimen>
+    <dimen name="qcl_right_panel_width">180dp</dimen>
 
     <!-- ★★★ 1.5.0：3D 人物模型（SkinViewer）的显示高度。
          为什么不能写死 320dp：它是一个 **GLSurfaceView**，而且 Java 侧
@@ -46,6 +46,6 @@
     <dimen name="qcl_topbtn_pad_v">6dp</dimen>
 
     <!-- 左侧常驻导航栏：每项图标尺寸 + 每项内边距（栏宽同样随屏幕变，见 new_left_nav 的 match_parent） -->
-    <dimen name="qcl_nav_icon">26dp</dimen>
-    <dimen name="qcl_nav_pad">4dp</dimen>
+    <dimen name="qcl_nav_icon">21dp</dimen>
+    <dimen name="qcl_nav_pad">2dp</dimen>
 </resources>

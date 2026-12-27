@@ -1,0 +1,24 @@
+<resources>
+    <string name="qcl_home">首頁</string>
+    <string name="qcl_manage">實例管理</string>
+    <string name="qcl_java">執行 JAR</string>
+    <string name="qcl_logs">上次啟動日誌</string>
+    <string name="qcl_back">返回</string>
+    <string name="qcl_prev">上一則公告</string>
+    <string name="qcl_next">下一則公告</string>
+    <string name="qcl_cancel_group">取消這組下載</string>
+    <string name="qcl_name_error">請使用有效的資料夾名稱，不能包含斜線或首尾空格。</string>
+    <string name="qcl_rename_error">重新命名失敗，請檢查重名、實例檔案與儲存權限。</string>
+    <string name="qcl_delete_error">刪除未完成，請檢查儲存權限。</string>
+    <string name="qcl_folder_error">無法讀取目錄，點此重試</string>
+    <string name="qcl_filter_empty">沒有符合的版本，點此檢視全部</string>
+    <string name="qcl_get_game">安裝遊戲</string>
+    <string name="qcl_play_short">啟動</string>
+    <string name="qcl_install_short">安裝</string>
+    <string name="qcl_no_account">無帳戶</string>
+    <string name="qcl_add_account">新增帳戶</string>
+    <string name="qcl_no_game">未裝</string>
+    <string name="qcl_tasks_short">工作</string>
+    <string name="qcl_tasks_empty">目前沒有下載工作</string>
+    <string name="qcl_news_empty">目前沒有可查看的公告</string>
+</resources>

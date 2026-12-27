@@ -1,5 +1,7 @@
 package com.qcl.launcher.launcher.uis.tools;
 
+import com.qcl.launcher.R;
+
 import android.content.Context;
 import android.content.Intent;
 
@@ -302,6 +304,7 @@ public class UIManager {
     }
 
     public void switchMainUI(BaseUI ui) {
+        if (ui == null) return;
         // ★★★★★ 2026-10-20：**合规性临时封禁 —— 所有进入被封页面的路径都在这里被拦住**。
         //
         //   为什么拦在这一层：下载页 / 联机页的入口不止一个 ——
@@ -376,25 +379,37 @@ public class UIManager {
             System.out.println("-------------------------------------------switch to same ui, ensure visible");
             return;
         }
+        BaseUI previous = currentUI;
         currentUI = ui;
-        uis.add(ui);
+        PageHistory.push(uis, ui, mainUI);
+        updateChrome();
         ui.onStart();
-        if (uis.size() > 1){
-            // 1.0.6：加 try/catch，避免被切出去的那个页面在 onStop 里抛异常时
-            // 连带打断本次切换（表现为主界面之后黑屏 / 返回栏不显示）。
-            try {
-                uis.get(uis.size() - 2).onStop();
-            } catch (Throwable ignored) {
-            }
-        }
-        System.out.println("-----------------------------------------------------------------------------------------------------------------------------switch to new ui");
+        if (previous != null && previous != currentUI) previous.onStop();
+    }
+
+    private void updateChrome() {
+        int id = currentUI == mainUI ? R.id.start_ui_home_page
+                : currentUI == gameManagerUI ? R.id.start_ui_game_manager
+                : currentUI == versionListUI ? R.id.start_ui_version_list
+                : currentUI == downloadUI ? R.id.start_ui_download
+                : currentUI == labUI ? R.id.start_ui_lab
+                : currentUI == multiplayerUI ? R.id.start_ui_multi_player
+                : currentUI == jarLauncherUI ? R.id.start_ui_jar_launch
+                : currentUI == settingUI ? R.id.start_ui_setting : 0;
+        mainUI.activity.setChromePage(id, currentUI == mainUI);
+    }
+
+    public void resumeTop() {
+        currentUI = PageHistory.resume(uis, mainUI);
+        updateChrome();
+        currentUI.onStart();
     }
 
     public void onActivityResult(int requestCode, int resultCode, Intent data) {
         for (BaseUI ui : mainUIs) {
             ui.onActivityResult(requestCode,resultCode,data);
         }
-        for (BaseUI ui : uis) {
+        for (BaseUI ui : new ArrayList<>(uis)) {
             if (ui instanceof BaseDownloadUI) {
                 ui.onActivityResult(requestCode,resultCode,data);
             }
@@ -405,7 +420,7 @@ public class UIManager {
         for (BaseUI ui : mainUIs) {
             ui.onPause();
         }
-        for (BaseUI ui : uis) {
+        for (BaseUI ui : new ArrayList<>(uis)) {
             if (ui instanceof BaseDownloadUI) {
                 ui.onPause();
             }
@@ -416,7 +431,7 @@ public class UIManager {
         for (BaseUI ui : mainUIs) {
             ui.onResume();
         }
-        for (BaseUI ui : uis) {
+        for (BaseUI ui : new ArrayList<>(uis)) {
             if (ui instanceof BaseDownloadUI) {
                 ui.onResume();
             }

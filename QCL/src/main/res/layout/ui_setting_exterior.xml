@@ -261,7 +261,7 @@
                             android:layout_height="wrap_content"
                             android:text="@string/exterior_setting_ui_font_color_hint"
                             android:textSize="@dimen/text_size_small"
-                            android:textColor="@color/colorLightWhite"/>
+                            android:textColor="@color/qcl_detail"/>
 
                     </LinearLayout>
 

@@ -9,6 +9,7 @@
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/ui_server_console"
+    android:background="@drawable/qcl_scene"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"

@@ -58,8 +58,29 @@ public class MainUI extends BaseUI implements View.OnClickListener, AdapterView.
 
     /** ★ 1.7.3：右侧栏下载面板（与账号/启动栏同区域覆盖）。 */
     private DownloadSlidePanel downloadSlidePanel;
+    private ClassicHome classicHome;
     /** 用户手动收起过下载面板（没任务时或被叉掉后） */
     private boolean downloadPanelUserClosed = false;
+    private DownloadCenter.Listener panelListener;
+    private int homeGeneration;
+    private boolean disposed;
+
+    private boolean currentHome(int request) {
+        return !disposed && request == homeGeneration && !activity.isFinishing() && !activity.isDestroyed();
+    }
+
+    public void disposePanel() {
+        if (classicHome != null) classicHome.dismiss();
+        disposed = true;
+        ++homeGeneration;
+        if (panelListener != null) DownloadCenter.get().removeListener(panelListener);
+        panelListener = null;
+        if (downloadSlidePanel != null) {
+            downloadSlidePanel.detach();
+            downloadSlidePanel.setOnCloseListener(null);
+            downloadSlidePanel = null;
+        }
+    }
     /** 上一次通知时任务列表是否为空（用于识别「新一轮下载开始」） */
     private boolean wasEmptyBeforeTasks = true;
 
@@ -83,7 +104,7 @@ private LinearLayout startJarLaunchUI;
     private LinearLayout startLastLogUI;
 
     /** ★ 1.5.2：请求码，选 jar 用。 */
-    private static final int REQUEST_PICK_JAR = 0x4A4152;   // "JAR"
+    private static final int REQUEST_PICK_JAR = MainActivity.REQUEST_PICK_JAR;   // "JAR"
 
     /**
      * ★ 1.5.2 新增：选一个 .jar 然后用**独立进程**启动它。
@@ -176,108 +197,57 @@ private LinearLayout startJarLaunchUI;
     private ImageView multiplayerIcon;
     private ImageView settingIcon;
 
-    /** ★ 1.2.3：FCL 同款 —— 版本装了哪个加载器就返回哪个的图标
-     *  ★ 1.2.5：改走 ModLoaderDetector.iconRes 单一来源，保证各页面图标一致 */
-    private Integer loaderIconFor(File versionDir) {
-        int li = ModLoaderDetector.iconRes(versionDir);
-        return li == 0 ? null : li;
-    }
-
-    /**
-     * ★★★ 1.5.0：用**已缓存**的当前版本路径，**同步**填充「启动游戏」上方的版本名与图标。
-     *
-     * <p>解决的问题：进入启动器时版本名 / 图标「一闪而过」（先显示占位、再热切换）。
-     * 根因是布局的初始 text 是占位串，而真实值只在异步线程里才写入。
-     *
-     * <p>缓存的 {@code currentVersion} 是完整路径 ⇒ 版本名 = 文件名，主线程立刻就能取到；
-     * 图标按「加载器图标 → 远古原石 / 草方块」同一条优先级链取（与异步分支口径一致），
-     * 这样异步线程稍后填的是**同一个值**，不会产生视觉变化。
-     */
-    /**
-     * ★ 1.5.0（用户实测「切换版本后，右下角持续显示的版本没有实时刷新」）：
-     * 供 {@code GameListAdapter} 在把某个版本设为「当前版本」后调用，立刻同步启动按钮上方的
-     * 版本名与图标（内部就是复用下面的 applyCachedVersionName，逻辑与启动时完全一致）。
-     */
     public void refreshCurrentVersionDisplay() {
-        try {
-            applyCachedVersionName();
-        } catch (Throwable ignored) {
-            // 刷新失败不影响主界面
-        }
+        if (disposed) return;
+        activity.runOnUiThread(this::applyCachedVersionName);
     }
 
-    /**
- * ★ 1.5.0 辅助：按版本名在版本列表里找 {@link GameListBean}（为了拿它自带的 iconPath）。
- * 找不到就返回 null，调用方按兜底处理。
- */
-private GameListBean findGameListBean(String name) {
-    try {
-        if (activity == null || activity.uiManager == null
-                || activity.uiManager.versionListUI == null
-                || activity.uiManager.versionListUI.gameList == null) {
-            return null;
-        }
-        java.util.List<GameListBean> list = activity.uiManager.versionListUI.gameList;
-        for (int i = 0; i < list.size(); i++) {
-            GameListBean b = list.get(i);
-            if (b != null && name != null && name.equals(b.name)) {
-                return b;
-            }
-        }
-    } catch (Throwable ignored) {
+    private String selectedName() {
+        if (activity.publicGameSetting == null || activity.launcherSetting == null) return "";
+        return GameSelection.forRoot(activity.launcherSetting.gameFileDirectory, activity.publicGameSetting.currentVersion);
     }
-    return null;
-}
 
-private void applyCachedVersionName() {
-        try {
-            if (activity == null || activity.publicGameSetting == null) {
-                return;
-            }
-            String cur = activity.publicGameSetting.currentVersion;
-            if (cur == null || cur.trim().isEmpty()) {
-                return;   // 真的没有版本 → 保持占位，异步分支会走「无版本」逻辑
-            }
-            String name = new File(cur).getName();
-            if (name == null || name.isEmpty()) {
-                return;
-            }
-            if (launchVersionText != null) {
-                launchVersionText.setText(name);
-            }
-            if (launchVersionIcon != null) {
-                Integer li = loaderIconFor(new File(activity.launcherSetting.gameFileDirectory
-                        + "/versions/" + name));
-                if (li != null) {
-                    launchVersionIcon.setBackground(context.getDrawable(li));
-                } else {
-                    int res = com.qcl.launcher.launcher.download.modloader.ModLoaderDetector
-                            .isLegacyVersion(name) ? R.drawable.ic_cobble : R.drawable.ic_grass;
-                    launchVersionIcon.setBackground(context.getDrawable(res));
+    private void applyCachedVersionName() {
+        if (disposed) return;
+        String name = selectedName();
+        if (!name.isEmpty() && activity.uiManager != null && activity.uiManager.versionListUI != null) {
+            for (GameListBean bean : activity.uiManager.versionListUI.gameList) {
+                if (name.equals(bean.name)) {
+                    bindVersion(bean);
+                    return;
                 }
             }
-            // ★★★ 1.5.0 修复（用户实测「我在版本列表切版本，那个游戏设置/当前版本的图标
-            //   没有跟着切换」）：原来只刷了启动按钮上方的 launchVersionIcon，
-            //   **漏了左侧导航那格 versionIcon** ⇒ 在版本列表里切了版本，左栏图标还是旧的。
-            //   ⇒ 这里一并刷新，并沿用与 onItemSelected 相同的优先级
-            //   （版本自带 iconPath → 加载器 logo → 方块兜底）。
-            if (versionIcon != null) {
-                GameListBean bean = findGameListBean(name);
-                String iconPath = (bean == null) ? null : bean.iconPath;
-                if (iconPath != null && !iconPath.isEmpty() && new File(iconPath).exists()) {
-                    versionIcon.setBackground(DrawableUtils.getDrawableFromFile(iconPath));
-                } else {
-                    Integer li2 = loaderIconFor(new File(activity.launcherSetting.gameFileDirectory
-                            + "/versions/" + name));
-                    if (li2 != null) {
-                        versionIcon.setBackground(context.getDrawable(li2));
-                    } else {
-                        versionIcon.setBackground(context.getDrawable(R.drawable.ic_qcl_version_setting_white));
-                    }
-                }
+        }
+        bindVersion(new GameListBean(name, "", "", true));
+    }
+
+    private void bindVersion(GameListBean bean) {
+        boolean installed = !bean.name.isEmpty();
+        com.qcl.launcher.utils.ui.PhoneChrome.bindAction(activity, installed);
+        if (launchVersionText != null) {
+            launchVersionText.setText(installed ? bean.name : context.getString(
+                    startHomeUI == null ? R.string.launcher_button_current_version : R.string.qcl_no_game));
+        }
+        if (startHomeUI == null && currentVersionText != null && noVersionAlert != null) {
+            noVersionAlert.setVisibility(installed ? View.GONE : View.VISIBLE);
+            currentVersionText.setVisibility(installed ? View.VISIBLE : View.GONE);
+            currentVersionText.setText(bean.name);
+        }
+        int loader = ModLoaderDetector.iconForLoader(bean.loader);
+        if (versionIcon != null) {
+            versionIcon.setTag(null);
+            versionIcon.setBackgroundResource(loader != 0 ? loader : R.drawable.qcl_line_box);
+            changeIcon(versionIcon, themePath, "versionIcon");
+            File custom = themePath == null ? null : new File(themePath, "versionIcon.png");
+            if (custom == null || !custom.isFile()) {
+                com.qcl.launcher.launcher.list.local.game.LocalIconLoader.loadBackground(versionIcon, bean.iconPath);
             }
-        } catch (Throwable ignored) {
-            // 预填失败无所谓：异步分支随后仍会写入正确的值
+        }
+        if (launchVersionIcon != null) {
+            launchVersionIcon.setTag(null);
+            int fallback = ModLoaderDetector.isLegacyVersion(bean.name) ? R.drawable.ic_cobble : R.drawable.ic_grass;
+            launchVersionIcon.setBackgroundResource(loader != 0 ? loader : fallback);
+            com.qcl.launcher.launcher.list.local.game.LocalIconLoader.loadBackground(launchVersionIcon, bean.iconPath);
         }
     }
 
@@ -315,9 +285,7 @@ private void applyCachedVersionName() {
             launchVersionRow.setOnClickListener(v -> {
                 // ★ 1.5.0：**没有任何版本时 → 跳下载页**（让玩家去装版本），
                 //   有版本时 → 跳版本列表（用户："直接点那个版本显示就能进"）。
-                String cur = activity.publicGameSetting == null
-                        ? "" : activity.publicGameSetting.currentVersion;
-                boolean noVersion = cur == null || cur.trim().isEmpty();
+                boolean noVersion = selectedName().isEmpty();
                 if (noVersion) {
                     if (activity.uiManager != null && activity.uiManager.downloadUI != null) {
                         activity.uiManager.switchMainUI(activity.uiManager.downloadUI);
@@ -484,6 +452,10 @@ private void applyCachedVersionName() {
         // ★ 1.7.3：右侧栏下载面板（照 FCL）。挂到 new_right_root（ui_main_new_right.xml 的根 FrameLayout）里。
         //   有下载任务时覆盖账号/版本/启动栏；全部结束后收起，恢复账号栏；用户叉掉也恢复。
         setupDownloadPanel();
+        if (activity.findViewById(R.id.classic_news_button) != null) {
+            classicHome = new ClassicHome(activity);
+            classicHome.bind();
+        }
     }
 
     /** ★ 1.7.3：初始化右侧下载面板，并监听 DownloadCenter 的任务变化。 */
@@ -502,9 +474,10 @@ private void applyCachedVersionName() {
                     }
                 });
                 downloadSlidePanel.attach();
-                DownloadCenter.get().addListener(new DownloadCenter.Listener() {
+                panelListener = new DownloadCenter.Listener() {
                     @Override
                     public void onDownloadTasksChanged(java.util.List<DownloadCenter.Task> tasks) {
+                        if (disposed) return;
                         if (tasks == null || tasks.isEmpty()) downloadPanelUserClosed = false;
                         else if (wasEmptyBeforeTasks) {
                             // 新一轮下载从 0 开始 → 重新展开面板（之前手动关过的状态失效）
@@ -513,8 +486,15 @@ private void applyCachedVersionName() {
                         wasEmptyBeforeTasks = (tasks == null || tasks.isEmpty());
                         updateDownloadPanelVisibility();
                     }
+                };
+                DownloadCenter.get().addListener(panelListener);
+                wasEmptyBeforeTasks = DownloadCenter.get().isEmpty();
+                startDownloadUI.setOnLongClickListener(v -> {
+                    if (DownloadCenter.get().isEmpty()) return false;
+                    downloadPanelUserClosed = false;
+                    updateDownloadPanelVisibility();
+                    return true;
                 });
-                wasEmptyBeforeTasks = true;
             }
         } catch (Throwable t) {
             t.printStackTrace();
@@ -524,7 +504,7 @@ private void applyCachedVersionName() {
     /** ★ 1.7.3：按「是否有进行中的下载任务 + 用户是否手动收起」决定显示下载面板还是账号栏。 */
     private void updateDownloadPanelVisibility() {
         try {
-            if (downloadSlidePanel == null) return;
+            if (disposed || downloadSlidePanel == null) return;
             View accountPanel = activity.findViewById(R.id.new_right_panel);
             View downloadHost = activity.findViewById(R.id.download_panel_host);
             // ★ 1.7.3：面板显示的条件（照 FCL 的语义）：
@@ -536,15 +516,18 @@ private void applyCachedVersionName() {
             boolean showDownload = !downloadPanelUserClosed && (hasActive || hasAny);
             if (downloadHost != null) downloadHost.setVisibility(showDownload ? View.VISIBLE : View.GONE);
             if (accountPanel != null) accountPanel.setVisibility(showDownload ? View.GONE : View.VISIBLE);
+            boolean visibilityChanged = downloadSlidePanel.isVisible() != showDownload;
             downloadSlidePanel.setVisible(showDownload);
+            if (visibilityChanged) activity.refreshHomeSpace();
         } catch (Throwable ignored) {
         }
     }
 
     private AuthlibInjectorServer getServerFromUrl(String url){
         ArrayList<AuthlibInjectorServer> list = InitializeSetting.initializeAuthlibInjectorServer(context);
+        if (url == null || list == null) return null;
         for (int i = 0;i < list.size();i++){
-            if (list.get(i).getUrl().equals(url)){
+            if (list.get(i)!=null && url.equals(list.get(i).getUrl())){
                 return list.get(i);
             }
         }
@@ -555,12 +538,14 @@ private void applyCachedVersionName() {
     @Override
     public void onStart() {
         super.onStart();
+        final int request = ++homeGeneration;
+        activity.refreshHomeSpace();
         // ★ 1.7.3：回到主界面：有进行中的下载 → 显示下载面板；
         //   已无进行中的任务（都结束了）→ 清掉「完成态」残留，恢复账号/版本/启动栏
         try {
             DownloadCenter center = DownloadCenter.get();
             if (!center.hasActive()) {
-                center.clearAll();
+                center.pruneFinished();
                 downloadPanelUserClosed = false;
             }
         } catch (Throwable ignored) {
@@ -627,21 +612,22 @@ private void applyCachedVersionName() {
                     "nav_lab", "nav_multi_player", "nav_setting", "nav_home",
                     "right_account", "right_version", "right_play"};
             final String[] navTitles = {
-                    "主界面", "游戏管理", "版本列表", "下载", "实验室", "多人联机", "设置", "回到主界面",
+                    "主界面", "游戏管理", "版本列表", "下载", "实验室", "多人联机", "设置", "返回上一级",
                     "账号", "当前版本", "启动游戏"};
             final String[] navDescs = {
                     "随时点这里回到主界面。",
                     "管理当前版本的存档、模组、资源包。",
                     "安装 / 切换 Minecraft 版本，也能看每个版本的详情。",
-                    "下载游戏版本、模组、整合包与光影。",
+                    "下载游戏版本、模组、整合包与光影。长按可重新打开任务面板。",
                     "实验性功能都收在这里。",
                     "和朋友一起玩（Terracotta 联机）。",
                     "渲染器、Java 版本、主题色、内存都在这里。",
-                    "在二级页面点这个也能直接回主界面。",
+                    "回到刚才的页面。",
                     "点这里切换 / 管理账号（离线、微软、外置登录都在这）。",
                     "这里显示要启动的版本，点一下可以换版本。",
                     "一切选好后，点这个按钮启动游戏。会先做启动前检查（Java / Vulkan / 模组 / 版本）。"};
-            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+            mainUI.postDelayed(() -> {
+                if (!currentHome(request) || !mainUI.isShown()) return;
                 try {
                     GuideUtil.Step[] steps = new GuideUtil.Step[navViews.length];
                     for (int i = 0; i < navViews.length; i++) {
@@ -654,20 +640,36 @@ private void applyCachedVersionName() {
         } catch (Throwable ignoredGuideSetup) {
         }
 
+        final String root = activity.launcherSetting.gameFileDirectory;
+        final String initial = activity.publicGameSetting.currentVersion;
         new Thread(() -> {
-            ArrayList<GameListBean> gameList = SettingUtils.getLocalVersionInfo(activity.launcherSetting.gameFileDirectory,activity.publicGameSetting.currentVersion);
-            activity.runOnUiThread(() -> {
-                GameListBean currentVersion = new GameListBean("","","",true);
-                if (!activity.publicGameSetting.currentVersion.equals("")){
-                    for (int i = 0;i < gameList.size();i++) {
-                        if (gameList.get(i).name.equals(activity.publicGameSetting.currentVersion.substring(activity.publicGameSetting.currentVersion.lastIndexOf("/") + 1))) {
-                            currentVersion = gameList.get(i);
-                        }
-                    }
+            final ArrayList<GameListBean> gameList;
+            try {
+                gameList = SettingUtils.getLocalVersionInfo(root, initial);
+            } catch (RuntimeException error) {
+                android.util.Log.w("QCL", "Could not read home versions", error);
+                return;
+            }
+            GameListBean candidate = gameList.isEmpty() ? null : gameList.get(0);
+            for (GameListBean bean : gameList) {
+                if (bean.isSelected) {
+                    candidate = bean;
+                    break;
                 }
-                if (gameList.size() > 0 && currentVersion.name.equals("")) {
-                    currentVersion = gameList.get(0);
-                    activity.publicGameSetting.currentVersion = activity.launcherSetting.gameFileDirectory + "/versions/" + currentVersion.name;
+            }
+            if (candidate != null) {
+                try {
+                    candidate.loader = ModLoaderDetector.detect(new File(new File(root, "versions"), candidate.name));
+                } catch (RuntimeException ignored) {}
+            }
+            final GameListBean currentVersion = candidate;
+            activity.runOnUiThread(() -> {
+                if (!currentHome(request) || gameList == null || activity.publicGameSetting == null
+                        || !GameSelection.accepts(request, homeGeneration, initial, activity.publicGameSetting.currentVersion)
+                        || !java.util.Objects.equals(root, activity.launcherSetting.gameFileDirectory)) return;
+                if (currentVersion != null && !currentVersion.isSelected) {
+                    activity.publicGameSetting.currentVersion = new File(new File(root, "versions"), currentVersion.name).getPath();
+                    currentVersion.isSelected = true;
                     GsonUtils.savePublicGameSetting(activity.publicGameSetting, AppManifest.SETTING_DIR + "/public_game_setting.json");
                 }
                 versionSpinnerAdapter = new VersionSpinnerAdapter(context,gameList,activity.launcherSetting.gameFileDirectory);
@@ -676,67 +678,12 @@ private void applyCachedVersionName() {
                 //   旧排版（ui_main.xml）仍有该 spinner，所以逻辑保留、按 null 分叉。
                 Spinner gameVersionSpinner = activity.findViewById(R.id.launcher_spinner_version);
                 if (gameVersionSpinner != null) {
+                    gameVersionSpinner.setOnItemSelectedListener(null);
                     gameVersionSpinner.setAdapter(versionSpinnerAdapter);
-                    gameVersionSpinner.setSelection(versionSpinnerAdapter.getPosition(currentVersion));
+                    if (currentVersion != null) gameVersionSpinner.setSelection(Math.max(0, versionSpinnerAdapter.getPosition(currentVersion)));
                     gameVersionSpinner.setOnItemSelectedListener(this);
                 }
-                if (!currentVersion.name.equals("")){
-                    // ★★★ 1.5.0 新排版（纯图标入口）：no_version_alert_text /
-                    //   current_version_name_text 在布局里是 gone，**绝不能在这里被点亮**，
-                    //   否则左侧导航会冒出文字、破坏「全屋只留图标」。
-                    //   判据：新排版独有控件 start_ui_home（左栏返回按钮）存在 → 走纯图标分支。
-                    //   ★ 原来用 launch_version_list_button 判断，但它（三条杠）已被用户要求删除，
-                    //   所以改挂到 start_ui_home 上。
-                    boolean iconOnly = startHomeUI != null;
-                    if (!iconOnly) {
-                        noVersionAlert.setVisibility(View.GONE);
-                        currentVersionText.setVisibility(View.VISIBLE);
-                        currentVersionText.setText(currentVersion.name);
-                    }
-                    launchVersionText.setText(currentVersion.name);
-                    // ★ 1.5.0 图标分工（用户明确）：
-                    //   · versionIcon（左侧导航第一格）→ 兜底换成**图标库的方块**；
-                    //   · launchVersionIcon（启动按钮上方的版本显示）→ 兜底仍是草方块。
-                    //   两处的「版本图标自动切换」都保留：有版本自带图标就用自带的，
-                    //   没有就走加载器图标（Forge/Fabric…），都没有才用各自的兜底图。
-                    if (!currentVersion.iconPath.equals("") && new File(currentVersion.iconPath).exists()) {
-                        Drawable d = DrawableUtils.getDrawableFromFile(currentVersion.iconPath);
-                        versionIcon.setBackground(d);
-                        if (launchVersionIcon != null) launchVersionIcon.setBackground(d);
-                    }
-                    else {
-                        Integer li = loaderIconFor(new File(activity.launcherSetting.gameFileDirectory
-                                + "/versions/" + currentVersion.name));
-                        if (li != null) {
-                            Drawable d = context.getDrawable(li);
-                            versionIcon.setBackground(d);
-                            if (launchVersionIcon != null) launchVersionIcon.setBackground(d);
-                        } else {
-                            versionIcon.setBackground(context.getDrawable(R.drawable.ic_qcl_version_setting_white));
-                            if (launchVersionIcon != null) {
-                                // ★★★ 1.5.0：**远古版本统一用原石立方体图标**（用户指定），
-                                //   其余保持草方块。当前版本名见上面的 currentVersion.name。
-                                int iconRes = com.qcl.launcher.launcher.download.modloader
-                                        .ModLoaderDetector.isLegacyVersion(currentVersion == null ? null : currentVersion.name)
-                                        ? R.drawable.ic_cobble : R.drawable.ic_grass;
-                                launchVersionIcon.setBackground(context.getDrawable(iconRes));
-                            }
-                        }
-                    }
-                }
-                else {
-                    boolean iconOnly = startHomeUI != null;
-                    if (!iconOnly) {
-                        noVersionAlert.setVisibility(View.VISIBLE);
-                        currentVersionText.setVisibility(View.GONE);
-                    }
-                    launchVersionText.setText(context.getString(R.string.launcher_button_current_version));
-                    // 没有任何版本：左栏用图标库方块，启动按钮上方仍是草方块（用户要求）
-                    versionIcon.setBackground(context.getDrawable(R.drawable.ic_qcl_version_setting_white));
-                    if (launchVersionIcon != null) {
-                        launchVersionIcon.setBackground(context.getDrawable(R.drawable.ic_grass));
-                    }
-                }
+                bindVersion(currentVersion != null ? currentVersion : new GameListBean("", "", "", false));
             });
         }).start();
 
@@ -765,6 +712,7 @@ private void applyCachedVersionName() {
      * <p>★ 关闭必须在后台线程做 IO，结果回主线程 setText（沿用本文件既有习惯）。
      */
     private void loadAnnouncement() {
+        final int request = homeGeneration;
         if (announcementContainer == null) {
             return;
         }
@@ -776,13 +724,18 @@ private void applyCachedVersionName() {
                 list = Announcement.parseList(json);
             } catch (Throwable t) {
                 activity.runOnUiThread(() -> {
-                    if (announcementContainer != null) {
+                    if (currentHome(request) && announcementContainer != null) {
                         announcementContainer.setVisibility(View.GONE);
+                        activity.refreshHomeSpace();
                     }
                 });
                 return;
             }
-            activity.runOnUiThread(() -> applyAnnouncement(list, versionCode));
+            activity.runOnUiThread(() -> {
+                if (!currentHome(request)) return;
+                applyAnnouncement(list, versionCode);
+                activity.refreshHomeSpace();
+            });
         }, "qcl-announcement").start();
     }
 
@@ -908,7 +861,19 @@ private void applyCachedVersionName() {
             announcementText.setEllipsize(android.text.TextUtils.TruncateAt.END);
             if (this.announcementExpand != null) {
                 // 正文太短就没必要给「展开」按钮（省得点了一点反应都没有）
-                this.announcementExpand.setVisibility(shouldShowExpand ? View.VISIBLE : View.GONE);
+                this.announcementExpand.setVisibility(View.GONE);
+                if (shouldShowExpand) {
+                    final int request = homeGeneration;
+                    announcementText.post(() -> {
+                        if (!currentHome(request) || currentAnnouncement != picked || announcementExpanded) return;
+                        android.text.Layout layout = announcementText.getLayout();
+                        if (layout == null || layout.getLineCount() < 1) return;
+                        int last = layout.getLineCount() - 1;
+                        boolean clipped = layout.getEllipsisCount(last)>0
+                                || layout.getLineEnd(last)<announcementText.length() || last>=6;
+                        announcementExpand.setVisibility(clipped ? View.VISIBLE : View.GONE);
+                    });
+                }
                 this.announcementExpand.setText(R.string.qcl_announcement_expand);
             }
         }
@@ -953,11 +918,21 @@ private void applyCachedVersionName() {
         currentAnnouncement = null;
         if (announcementContainer != null) {
             announcementContainer.setVisibility(View.GONE);
+            activity.refreshHomeSpace();
         }
     }
 
     @SuppressLint("UseCompatLoadingForDrawables")
     public void refreshAccount() {
+        if (disposed) return;
+        if (activity.publicGameSetting==null || activity.publicGameSetting.account==null) {
+            accountName.setText(startHomeUI == null ? R.string.launcher_scroll_account_name : R.string.qcl_no_account);
+            accountType.setText(startHomeUI == null ? R.string.launcher_scroll_account_state : R.string.qcl_add_account);
+            accountSkinFace.setImageResource(R.drawable.ic_steve);
+            accountSkinHat.setImageDrawable(null);
+            hideModel();
+            return;
+        }
         switch (activity.publicGameSetting.account.loginType){
             case 1:
                 accountName.setText(activity.publicGameSetting.account.auth_player_name);
@@ -979,12 +954,14 @@ private void applyCachedVersionName() {
             case 4:
             case 5:
                 accountName.setText(activity.publicGameSetting.account.auth_player_name);
-                accountType.setText(getServerFromUrl(activity.publicGameSetting.account.loginServer).getName());
+                AuthlibInjectorServer server = getServerFromUrl(activity.publicGameSetting.account.loginServer);
+                accountType.setText(server != null ? server.getName() : context.getString(
+                        activity.publicGameSetting.account.loginType == 4 ? R.string.item_account_type_auth_lib : R.string.item_account_type_nide_8_auth));
                 setRightAvatarFromTexture(activity.publicGameSetting.account.texture);
                 break;
             default:
-                accountName.setText(context.getString(R.string.launcher_scroll_account_name));
-                accountType.setText(context.getString(R.string.launcher_scroll_account_state));
+                accountName.setText(startHomeUI == null ? R.string.launcher_scroll_account_name : R.string.qcl_no_account);
+                accountType.setText(startHomeUI == null ? R.string.launcher_scroll_account_state : R.string.qcl_add_account);
                 accountSkinFace.setImageBitmap(((BitmapDrawable) context.getDrawable(R.drawable.ic_steve)).getBitmap());
                 accountSkinHat.setImageBitmap(null);
                 break;
@@ -1182,6 +1159,7 @@ public void applySkinDirectly(final Bitmap skin, final Bitmap cape, final boolea
         }
         if (accountModelContainer != null) {
             accountModelContainer.setVisibility(View.VISIBLE);
+            activity.refreshHomeSpace();
         }
         if (skinViewer != null) {
             skinViewer.setVisibility(View.VISIBLE);
@@ -1896,6 +1874,8 @@ public static void markLocalCapeChanged() {
 
     @Override
     public void onStop() {
+        if (classicHome != null) classicHome.dismiss();
+        ++homeGeneration;
         super.onStop();
         // ★ 1.3.7 修复：切到其他页面时，3D 人物只 onPause 不够 ——
         //   部分手机上会把画面残留在上层，遮住设置/下载/版本列表界面。这里彻底隐藏。
@@ -1924,11 +1904,12 @@ public static void markLocalCapeChanged() {
             activity.uiManager.switchMainUI(activity.uiManager.accountUI);
         }
         else if (v == startGameManagerUI){
-            if (noVersionAlert.getVisibility() == View.VISIBLE){
+            String selected = selectedName();
+            if (selected.isEmpty()){
                 activity.uiManager.switchMainUI(activity.uiManager.versionListUI);
             }
             else {
-                activity.uiManager.gameManagerUI.versionName = activity.publicGameSetting.currentVersion.substring(activity.publicGameSetting.currentVersion.lastIndexOf("/") + 1);
+                activity.uiManager.gameManagerUI.versionName = selected;
                 activity.uiManager.switchMainUI(activity.uiManager.gameManagerUI);
             }
         }
@@ -1995,8 +1976,7 @@ public static void markLocalCapeChanged() {
             //   判据用 currentVersion 是否为空 —— 这是 onStart() 里唯一可靠的"有没有版本"信号：
             //   有版本时它会被写成 "<游戏目录>/versions/<版本名>"，一个都没有时保持 ""。
             //   （用 noVersionAlert 的可见性判断不可靠：新排版里那个标题是 gone，永远是 GONE。）
-            String cur = activity.publicGameSetting == null ? "" : activity.publicGameSetting.currentVersion;
-            if (cur == null || cur.trim().isEmpty()) {
+            if (selectedName().isEmpty()) {
                 if (activity.uiManager != null && activity.uiManager.downloadUI != null) {
                     activity.uiManager.switchMainUI(activity.uiManager.downloadUI);
                 }
@@ -2069,42 +2049,14 @@ public static void markLocalCapeChanged() {
     @SuppressLint({"SetTextI18n", "UseCompatLoadingForDrawables"})
     @Override
     public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+        if (disposed || versionSpinnerAdapter == null || parent.getAdapter() != versionSpinnerAdapter
+                || position < 0 || position >= versionSpinnerAdapter.getCount()) return;
         activity.publicGameSetting.currentVersion = activity.launcherSetting.gameFileDirectory + "/versions/" + ((GameListBean) versionSpinnerAdapter.getItem(position)).name;
         if (activity.privateGameSetting.gameDirSetting.type == 1){
             activity.uiManager.settingUI.settingUIManager.universalGameSettingUI.gameDirText.setText(activity.launcherSetting.gameFileDirectory + "/versions/" + ((GameListBean) versionSpinnerAdapter.getItem(position)).name);
         }
         GsonUtils.savePublicGameSetting(activity.publicGameSetting, AppManifest.SETTING_DIR + "/public_game_setting.json");
-        // ★ 1.5.0：新排版左侧「当前版本」入口是纯图标，这个 TextView 是 gone —— 照样 setText 无害。
-        currentVersionText.setText(((GameListBean) versionSpinnerAdapter.getItem(position)).name);
-        launchVersionText.setText(((GameListBean) versionSpinnerAdapter.getItem(position)).name);
-        if (!((GameListBean) versionSpinnerAdapter.getItem(position)).iconPath.equals("") && new File(((GameListBean) versionSpinnerAdapter.getItem(position)).iconPath).exists()) {
-            Drawable d = DrawableUtils.getDrawableFromFile(((GameListBean) versionSpinnerAdapter.getItem(position)).iconPath);
-            versionIcon.setBackground(d);
-            if (launchVersionIcon != null) launchVersionIcon.setBackground(d);
-        }
-        else {
-            // ★★★ 1.2.5 修：这里原来跟 VersionSpinnerAdapter 一样按「version 有没有逗号」
-            //   分叉，带逗号（下载页装的 Fabric/Forge）显示 ic_furnace（熔炉），
-            //   和版本设置页的加载器 logo 不一致。统一走 loaderIconFor。
-            Integer li = loaderIconFor(new File(activity.launcherSetting.gameFileDirectory
-                    + "/versions/" + ((GameListBean) versionSpinnerAdapter.getItem(position)).name));
-            if (li != null) {
-                Drawable d = context.getDrawable(li);
-                versionIcon.setBackground(d);
-                if (launchVersionIcon != null) launchVersionIcon.setBackground(d);
-            } else {
-                // ★ 1.5.0 兜底分工：左栏用图标库方块；启动按钮上方按版本类型取图标 ——
-                //   ★ 远古版本 → 原石立方体（用户指定），其余 → 草方块
-                versionIcon.setBackground(context.getDrawable(R.drawable.ic_qcl_version_setting_white));
-                if (launchVersionIcon != null) {
-                    String pickedName = ((GameListBean) versionSpinnerAdapter.getItem(position)).name;
-                    int res = com.qcl.launcher.launcher.download.modloader.ModLoaderDetector
-                            .isLegacyVersion(pickedName) ? R.drawable.ic_cobble : R.drawable.ic_grass;
-                    launchVersionIcon.setBackground(context.getDrawable(res));
-                }
-            }
-        }
-        changeIcon(versionIcon,themePath,"versionIcon");
+        bindVersion((GameListBean) versionSpinnerAdapter.getItem(position));
     }
 
     @Override
@@ -2115,7 +2067,7 @@ public static void markLocalCapeChanged() {
     public void customTheme(){
         themePath = activity.getExternalFilesDir("Theme");
 
-        if (!themePath.exists()){
+        if (themePath == null || !themePath.exists()){
             return;
         }
         changeIcon(versionListIcon, themePath, "versionListIcon");
@@ -2139,10 +2091,14 @@ public static void markLocalCapeChanged() {
     }
 
     private void changeIcon(View view, File themePath, String iconName) {
+        if (themePath == null || view == null) return;
         File path = new File(themePath, iconName + ".png");
         if (path.exists()) {
             Bitmap bitmap = BitmapFactory.decodeFile(path.getAbsolutePath());
-            view.setBackground(new BitmapDrawable(activity.getResources(), bitmap));
+            if (bitmap != null) {
+                if ("versionIcon".equals(iconName)) view.setTag(null);
+                view.setBackground(new BitmapDrawable(activity.getResources(), bitmap));
+            }
         }
     }
 }

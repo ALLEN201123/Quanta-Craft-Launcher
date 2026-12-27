@@ -7,7 +7,7 @@
     android:paddingBottom="10dp"
     android:layout_width="500dp"
     android:layout_height="match_parent"
-    android:background="@color/qcl_dialog_night_bg">
+    android:background="@drawable/qcl_sheet">
 
     <TextView
         android:layout_width="wrap_content"
@@ -430,7 +430,7 @@
                     android:id="@+id/exterior_text_color"
                     android:background="@drawable/launcher_setting_button"
                     android:text="@string/dialog_add_view_exterior_setting_choose_color"
-                    android:textColor="@color/colorAccent"
+                    android:textColor="@color/colorLinkBlue"
                     android:textSize="@dimen/text_size_middle"
                     android:gravity="center"/>
 
@@ -483,7 +483,7 @@
                     android:id="@+id/exterior_stroke_color"
                     android:background="@drawable/launcher_setting_button"
                     android:text="@string/dialog_add_view_exterior_setting_choose_color"
-                    android:textColor="@color/colorAccent"
+                    android:textColor="@color/colorLinkBlue"
                     android:textSize="@dimen/text_size_middle"
                     android:gravity="center"/>
 
@@ -536,7 +536,7 @@
                     android:id="@+id/exterior_fill_color"
                     android:background="@drawable/launcher_setting_button"
                     android:text="@string/dialog_add_view_exterior_setting_choose_color"
-                    android:textColor="@color/colorAccent"
+                    android:textColor="@color/colorLinkBlue"
                     android:textSize="@dimen/text_size_middle"
                     android:gravity="center"/>
 
@@ -589,7 +589,7 @@
                     android:id="@+id/exterior_text_color_pressed"
                     android:background="@drawable/launcher_setting_button"
                     android:text="@string/dialog_add_view_exterior_setting_choose_color"
-                    android:textColor="@color/colorAccent"
+                    android:textColor="@color/colorLinkBlue"
                     android:textSize="@dimen/text_size_middle"
                     android:gravity="center"/>
 
@@ -642,7 +642,7 @@
                     android:id="@+id/exterior_stroke_color_pressed"
                     android:background="@drawable/launcher_setting_button"
                     android:text="@string/dialog_add_view_exterior_setting_choose_color"
-                    android:textColor="@color/colorAccent"
+                    android:textColor="@color/colorLinkBlue"
                     android:textSize="@dimen/text_size_middle"
                     android:gravity="center"/>
 
@@ -695,7 +695,7 @@
                     android:id="@+id/exterior_fill_color_pressed"
                     android:background="@drawable/launcher_setting_button"
                     android:text="@string/dialog_add_view_exterior_setting_choose_color"
-                    android:textColor="@color/colorAccent"
+                    android:textColor="@color/colorLinkBlue"
                     android:textSize="@dimen/text_size_middle"
                     android:gravity="center"/>
 

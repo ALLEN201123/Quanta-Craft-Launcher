@@ -62,7 +62,7 @@ public class SettingUtils {
                     if (version != null) {
                         if (version.getPatches() != null) {
                             for (Version patch : version.getPatches()) {
-                                if ("game".equals(patch.getId()) && patch.getVersion() != null
+                                if (patch != null && "game".equals(patch.getId()) && patch.getVersion() != null
                                         && !patch.getVersion().isEmpty()) {
                                     return patch.getVersion();
                                 }
@@ -134,13 +134,14 @@ public class SettingUtils {
                     bean.realId = normalizeVersionName(str);
                     bean.releaseTimeMs = 0L;
                     bean.type = null;
-                    bean.isSelected = currentVersion.equals(bean.name);
+                    bean.isSelected = com.qcl.launcher.utils.file.VersionFiles.selected(path, bean.name, currentVersion);
                     list.add(bean);
                     continue;
                 }
                 if (version.getPatches() != null && version.getPatches().size() > 0) {
                     StringBuilder stringBuilder = new StringBuilder();
                     for (Version p : version.getPatches()) {
+                        if (p == null || p.getId() == null) continue;
                         switch (p.getId()) {
                             case "game": {
                                 stringBuilder.append(p.getVersion());
@@ -169,7 +170,7 @@ public class SettingUtils {
                     }
                     bean.version = stringBuilder.toString();
                 } else {
-                    bean.version = version.getId();
+                    bean.version = version.getId() == null ? str : version.getId();
                 }
                 // ★★★ 1.6.6：把 json 里的**官方元数据**记到 bean 上。
                 //
@@ -193,7 +194,7 @@ public class SettingUtils {
                     bean.releaseTimeMs = 0L;
                 }
 
-                bean.isSelected = currentVersion.equals(bean.name);
+                bean.isSelected = com.qcl.launcher.utils.file.VersionFiles.selected(path, bean.name, currentVersion);
                 list.add(bean);
             }
         }

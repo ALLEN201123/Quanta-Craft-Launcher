@@ -11,18 +11,18 @@
                所以原来的蓝灰其实更接近"经典"那张图。
           注意：colorAccent 是默认主题色的真正来源（ExteriorSettingUI.getThemeColor 的 fallback），
           存量用户配置里存的是 "DEFAULT" 字符串 → 会自动跟着变，无需迁移。 -->
-    <color name="colorPrimary">#865D58</color>
+    <color name="colorPrimary">#116C63</color>
     <color name="colorSecondary">#283593</color>
     <color name="colorThird">#43A047</color>
     <color name="colorForth">#E67E22</color>
     <color name="colorFifth">#9C27B0</color>
     <color name="colorSixth">#B71C1C</color>
     <color name="colorPrimaryDark">#CB4A4A4A</color>
-    <color name="colorAccent">#865D58</color>
+    <color name="colorAccent">#116C63</color>
 
     <color name="colorTransparent">#00FFFFFF</color>
     <color name="colorPureWhite">#FFFFFF</color>
-    <color name="colorPureBlack">#000000</color>
+    <color name="colorPureBlack">#162932</color>
     <color name="colorLightWhite">#99FFFFFF</color>
     <color name="colorShallowWhite">#40FFFFFF</color>
     <color name="colorDarkGray">#40000000</color>
@@ -30,8 +30,8 @@
     <!-- QCL：柔和的灰（面板为不透明） -->
     <!-- 1.0.6：原来 #B8CFCFCF 偏暗（中灰 + 72% 不透明），大块面板压上去整屏发灰。
          现提亮到接近白的高亮灰，并降低不透明度，让动态背景的亮色透上来。 -->
-    <color name="qcl_panel_gray">#C8EDEDED</color>
-    <color name="qcl_panel_gray_alt">#C0E3E3E3</color>
+    <color name="qcl_panel_gray">#F5F9FCFD</color>
+    <color name="qcl_panel_gray_alt">#E9F0F5F7</color>
     <color name="qcl_gray_translucent">#00000000</color>
     <color name="qcl_gray_translucent_bar">#00000000</color>
     <color name="colorLightGray">#0D000000</color>
@@ -40,7 +40,7 @@
     <color name="colorGreen">#3DFF2C</color>
     <color name="colorYellow">#F0FF00</color>
     <color name="colorRed">#FF0000</color>
-    <color name="colorLinkBlue">#0E9384</color>
+    <color name="colorLinkBlue">#006B62</color>
     <color name="colorLinkBlueDark">#0A5F55</color>
     <color name="colorTextBlue">#D5F1FF</color>
     <color name="colorStartRockerBlue">#1A00C4FF</color>
@@ -54,7 +54,7 @@
 
     <!-- ★ 1.5.0：对话框面板底色。浅色态 = 白；夜间在 values-night 里覆盖为实心深色。
          必须两个目录都有同名定义，否则某个模式下会找不到资源。 -->
-    <color name="qcl_dialog_night_bg">#FFFFFFFF</color>
+    <color name="qcl_dialog_night_bg">#FAFCFD</color>
 
     <!-- ★★★ 1.5.0：**新排版左右栏底板**（用户要求「日间模式下图标/文字不再糊在壁纸上」）。
          背景：左侧导航栏与右侧面板原先完全没有底板（qcl_button_gray 是全透明，
@@ -64,9 +64,9 @@
          ⇒ 加一层**半透明**底板：既保证对比度，又让壁纸透上来（不破坏动态背景观感）。
          ★ 昼夜成对：日间浅色板 + 深色图标/文字 ↔ 夜间深色板 + 白色图标/文字。
          不透明度取 B3(70%)：既能压住壁纸亮部，又不至于把壁纸盖死。 -->
-    <color name="qcl_nav_panel_bg">#B3EDEDED</color>
+    <color name="qcl_nav_panel_bg">#F0142833</color>
     <!-- 同色系按下态（比常态略深，压在浅底上有反馈） -->
-    <color name="qcl_nav_panel_bg_pressed">#CCD8D8D8</color>
+    <color name="qcl_nav_panel_bg_pressed">#304BA496</color>
     <!-- ★★★ 1.5.0：**右侧账号卡片 / 版本行的文字色**（昼夜成对翻转）。
          原先用 colorPureWhite / colorLightWhite —— 这两个在日间模式下都是白色系，
          压在明亮壁纸上完全看不见（用户实测指出）。这里另立一对专用色：
@@ -74,12 +74,12 @@
            · 夜间：白色（#FFFFFFFF / #B3FFFFFF），见 values-night。
          为什么不直接复用 colorPureBlack？因为 colorPureBlack 被 946 个布局当正文色，
          语义太泛；这里要的是「跟着底板翻转的次级文字色」，单独立名更清晰、也不会误伤别处。 -->
-    <color name="qcl_nav_text_primary">#E6000000</color>
-    <color name="qcl_nav_text_secondary">#99000000</color>
+    <color name="qcl_nav_text_primary">#132C34</color>
+    <color name="qcl_nav_text_secondary">#405963</color>
     <!-- ★★★ 1.5.0：右侧「启动区块」底板（照 FCL start 区块的观感）。
          极淡、圆角，只用来提升昼夜两态下的文字对比度，不做成明显卡片。
          日间：淡白（把亮壁纸压亮，深色字清晰）；夜间见 values-night。 -->
-    <color name="qcl_launch_block_bg">#4DFFFFFF</color>
+    <color name="qcl_launch_block_bg">#E5FFFFFF</color>
 
     <!-- ★★★ 1.5.0：**版本列表容器底**（用户：「进版本列表全是白的，没有半透明」）。
          原先 `qcl_dialog_gray` 是**不透明**的 #E6E9E9E9，把动态壁纸整个盖死 →
@@ -87,7 +87,7 @@
          现在改成昼夜成对的**半透明**色（约 62%），既保证列表项文字可读，
          又让壁纸透上来（与其余页面的半透明风格统一）。
          日间：近白半透明；夜间：深色半透明（见 values-night）。 -->
-    <color name="qcl_version_list_bg">#9EEDEDED</color>
+    <color name="qcl_version_list_bg">#F4F6FBFC</color>
 
     <!-- ★★★ 1.5.0 用户要求：「把那些白色按钮全部转为深色，除了字不转」。
      底色**日夜都是深色**，文字**日夜都是浅色**（不跟着底色变暗）⇒ 深底浅字，白天夜里都清晰。
@@ -95,9 +95,22 @@
        —— 这样既跟随昼夜/主题，也是玩家在设置里能自定义的主题色。
        这三个色只剩「按下态」和「文字色」需要定义。
        配套 drawable/ + drawable-night/ 成对文件都必须存在。 -->
-    <color name="qcl_dialog_btn_pressed">#FF1E2833</color>
+    <color name="qcl_dialog_btn_pressed">#074F49</color>
     <!-- ★ 深色兜底底色：drawable 里用它，运行时代码再 setTint 成玩家主题色。
          取值就是主题色 colorAccent 的斑驳森林 #865D58（日夜都成立），保证绝不会渲染成白块。 -->
-    <color name="qcl_dialog_btn_fallback">#FF865D58</color>
-    <color name="qcl_dialog_btn_text">#FFF2F6FA</color>
+    <color name="qcl_dialog_btn_fallback">#116C63</color>
+    <color name="qcl_dialog_btn_text">#FFFFFF</color>
+    <color name="qcl_card">#F5FBFDFE</color>
+    <color name="qcl_hairline">#1E284E60</color>
+    <color name="qcl_surface">#EFF2F7F9</color>
+    <color name="qcl_field">#BFFFFFFF</color>
+    <color name="qcl_pressed">#29228E84</color>
+    <color name="qcl_selected">#C8CDEFE7</color>
+    <color name="qcl_detail">#455F69</color>
+    <color name="qcl_on_ink">#EFF9F8</color>
+    <color name="qcl_badge">#D9F4ED</color>
+    <color name="qcl_badge_ink">#065F55</color>
+    <color name="qcl_muted_icon">#516975</color>
+    <color name="qcl_chrome_bg">#F2182F3C</color>
+    <color name="qcl_check_off">#637684</color>
 </resources>

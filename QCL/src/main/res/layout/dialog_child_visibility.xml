@@ -7,7 +7,7 @@
     android:paddingBottom="10dp"
     android:layout_width="500dp"
     android:layout_height="match_parent"
-    android:background="@color/qcl_dialog_night_bg">
+    android:background="@drawable/qcl_sheet">
 
     <TextView
         android:singleLine="true"

@@ -8,7 +8,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/ui_multi_player"
     android:visibility="invisible"
-    android:background="@color/launcher_ui_background"
+    android:background="@drawable/qcl_scene"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:padding="10dp">
@@ -122,7 +122,7 @@
                     android:layout_marginTop="2dp"
                     android:singleLine="true"
                     android:text="@string/server_ui_entry_desc"
-                    android:textColor="@color/colorLightWhite"
+                    android:textColor="@color/qcl_detail"
                     android:textSize="@dimen/text_size_small"/>
 
             </LinearLayout>

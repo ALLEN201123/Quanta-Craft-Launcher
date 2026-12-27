@@ -27,72 +27,85 @@
             android:background="@drawable/launcher_view_white">
 
 
-            <LinearLayout
-                android:paddingStart="15dp"
-                android:paddingEnd="0dp"
+            <HorizontalScrollView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:fillViewport="true"
+                android:scrollbars="horizontal">
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:paddingHorizontal="8dp"
+                    android:orientation="horizontal">
+                    <CheckBox
+                        android:textColor="@color/colorPureBlack"
+                        android:singleLine="true"
+                        android:tag="tint_accent_color"
+                        android:layout_gravity="center"
+                        android:layout_marginTop="5dp"
+                        android:layout_marginBottom="5dp"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/download_minecraft_ui_release"
+                        android:id="@+id/checkbox_release"/>
+
+                    <CheckBox
+                        android:textColor="@color/colorPureBlack"
+                        android:singleLine="true"
+                        android:tag="tint_accent_color"
+                        android:layout_gravity="center"
+                        android:layout_marginTop="5dp"
+                        android:layout_marginBottom="5dp"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/download_minecraft_ui_snapshot"
+                        android:id="@+id/checkbox_snapshot"/>
+
+                    <CheckBox
+                        android:textColor="@color/colorPureBlack"
+                        android:singleLine="true"
+                        android:tag="tint_accent_color"
+                        android:layout_gravity="center"
+                        android:layout_marginTop="5dp"
+                        android:layout_marginBottom="5dp"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/download_minecraft_ui_old"
+                        android:id="@+id/checkbox_old"/>
+
+                    <CheckBox
+                        android:textColor="@color/colorPureBlack"
+                        android:singleLine="true"
+                        android:tag="tint_accent_color"
+                        android:layout_gravity="center"
+                        android:layout_marginTop="5dp"
+                        android:layout_marginBottom="5dp"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/download_minecraft_ui_april"
+                        android:id="@+id/checkbox_april"/>
+
+                </LinearLayout>
+            </HorizontalScrollView>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:paddingHorizontal="8dp"
                 android:orientation="horizontal">
 
-                <CheckBox
-                    android:singleLine="true"
-                    android:tag="tint_accent_color"
-                    android:layout_gravity="center"
-                    android:layout_marginTop="5dp"
-                    android:layout_marginBottom="5dp"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/download_minecraft_ui_release"
-                    android:id="@+id/checkbox_release"/>
-
-                <CheckBox
-                    android:singleLine="true"
-                    android:tag="tint_accent_color"
-                    android:layout_gravity="center"
-                    android:layout_marginTop="5dp"
-                    android:layout_marginBottom="5dp"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/download_minecraft_ui_snapshot"
-                    android:id="@+id/checkbox_snapshot"/>
-
-                <CheckBox
-                    android:singleLine="true"
-                    android:tag="tint_accent_color"
-                    android:layout_gravity="center"
-                    android:layout_marginTop="5dp"
-                    android:layout_marginBottom="5dp"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/download_minecraft_ui_old"
-                    android:id="@+id/checkbox_old"/>
-
-                <CheckBox
-                    android:singleLine="true"
-                    android:tag="tint_accent_color"
-                    android:layout_gravity="center"
-                    android:layout_marginTop="5dp"
-                    android:layout_marginBottom="5dp"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/download_minecraft_ui_april"
-                    android:id="@+id/checkbox_april"/>
-
-                <!-- ★ 1.5.2：搜索框并进这一行（照 FCL page_install_version.xml 的排法），
-                     省掉一整个 32dp 的高度。weight=1 吃掉 checkbox 之后的剩余宽度。 -->
                 <EditText
                     android:id="@+id/edit_version_search"
                     android:layout_width="0dp"
                     android:layout_weight="1"
-                    android:minWidth="130dp"
-                    android:layout_height="30dp"
+                    android:layout_height="42dp"
                     android:layout_gravity="center_vertical"
-                    android:layout_marginStart="8dp"
                     android:singleLine="true"
                     android:inputType="text"
                     android:imeOptions="actionSearch"
                     android:hint="@string/download_minecraft_ui_search_hint"
-                    android:background="@color/colorLightGray"
+                    android:background="@drawable/launcher_setting_button"
                     android:paddingStart="6dp"
                     android:paddingEnd="6dp"
                     android:textSize="@dimen/text_size_small"/>
@@ -100,9 +113,9 @@
                 <TextView
                     android:id="@+id/clear_version_search"
                     android:layout_width="wrap_content"
-                    android:layout_height="30dp"
+                    android:layout_height="42dp"
                     android:layout_gravity="center_vertical"
-                    android:layout_marginStart="4dp"
+                    android:layout_marginStart="5dp"
                     android:paddingLeft="8dp"
                     android:paddingRight="8dp"
                     android:gravity="center"
@@ -117,8 +130,8 @@
                     android:id="@+id/refresh_game_list"
                     android:clickable="true"
                     android:focusable="true"
-                    android:paddingLeft="10dp"
-                    android:paddingRight="10dp"
+                    android:paddingLeft="8dp"
+                    android:paddingRight="8dp"
                     android:background="@drawable/launcher_button_white_blue"
                     android:layout_gravity="center"
                     android:layout_width="wrap_content"

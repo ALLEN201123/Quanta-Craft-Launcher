@@ -2,7 +2,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:visibility="gone"
     android:id="@+id/ui_download"
-    android:background="@color/launcher_ui_background"
+    android:background="@drawable/qcl_scene"
     android:orientation="vertical"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
@@ -18,12 +18,12 @@
             android:layout_height="wrap_content"
             android:paddingStart="12dp"
             android:paddingEnd="12dp"
-            android:paddingTop="8dp"
-            android:paddingBottom="8dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
             android:orientation="horizontal">
 
             <LinearLayout
-                android:layout_height="56dp"
+                android:layout_height="50dp"
                 android:gravity="center"
                 android:padding="2dp"
                 android:background="@drawable/launcher_button_parent"
@@ -54,7 +54,7 @@
             </LinearLayout>
 
             <LinearLayout
-                android:layout_height="56dp"
+                android:layout_height="50dp"
                 android:layout_marginStart="8dp"
                 android:gravity="center"
                 android:padding="6dp"
@@ -86,7 +86,7 @@
             </LinearLayout>
 
             <LinearLayout
-                android:layout_height="56dp"
+                android:layout_height="50dp"
                 android:layout_marginStart="8dp"
                 android:gravity="center"
                 android:padding="6dp"
@@ -118,7 +118,7 @@
             </LinearLayout>
 
             <LinearLayout
-                android:layout_height="56dp"
+                android:layout_height="50dp"
                 android:layout_marginStart="8dp"
                 android:gravity="center"
                 android:padding="6dp"
@@ -150,7 +150,7 @@
             </LinearLayout>
 
             <LinearLayout
-                android:layout_height="56dp"
+                android:layout_height="50dp"
                 android:layout_marginStart="8dp"
                 android:gravity="center"
                 android:padding="6dp"
@@ -183,7 +183,7 @@
 
             <!-- ★ 2026-10-09 用户要求：下载页新增「收藏」标签（照 FCL 的收藏页入口） -->
             <LinearLayout
-                android:layout_height="56dp"
+                android:layout_height="50dp"
                 android:layout_marginStart="8dp"
                 android:gravity="center"
                 android:padding="6dp"
@@ -215,7 +215,7 @@
             </LinearLayout>
 
             <LinearLayout
-                android:layout_height="56dp"
+                android:layout_height="50dp"
                 android:layout_marginStart="8dp"
                 android:gravity="center"
                 android:padding="6dp"

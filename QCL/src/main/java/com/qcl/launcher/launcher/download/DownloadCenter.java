@@ -25,6 +25,7 @@ public final class DownloadCenter {
         public String title;
         public int progress;      // 0..100
         public String message;    // 可选副标题（例如「下载中…」）
+        public boolean cancellable;
         public boolean done;      // 已到 100%（还没被移除）
 
         Task(long id, String title) {
@@ -46,22 +47,28 @@ public final class DownloadCenter {
     private final List<Listener> listeners = new ArrayList<>();
     private long seq = 0;
     /** ★ 1.7.3：全局取消钩子——右侧面板 ✕ 时调用（等价于原对话框的取消按钮）。 */
-    private Runnable cancelHook;
+    // Hold a cancel callback only for live tasks, never in UI snapshots.
+    private final java.util.Map<Long, Runnable> actions = new java.util.HashMap<>();
+    private boolean pending;
 
-    /** 注册全局取消钩子（GameInstallDialog / DownloadDialog 在 init 时注册，exit 时清掉）。 */
-    public void setCancelHook(Runnable r) {
-        this.cancelHook = r;
+    public void cancel(long id) {
+        Runnable selected;
+        synchronized (this) {
+            selected = actions.get(id);
+            if (selected == null) return;
+            actions.values().removeAll(java.util.Collections.singleton(selected));
+        }
+        selected.run();
     }
 
-    /** 触发全局取消：取消当前下载（任务中断 / 对话框退出等）。 */
-    public void cancelCurrent() {
-        Runnable r = this.cancelHook;
-        if (r != null) {
-            try {
-                r.run();
-            } catch (Throwable ignored) {
-            }
-        }
+    private synchronized void schedule() {
+        if (pending) return;
+        pending = true;
+        main.post(this::notifyChanged);
+    }
+
+    public synchronized void pruneFinished() {
+        if (tasks.removeIf(t -> t.done)) schedule();
     }
 
     private DownloadCenter() {
@@ -94,20 +101,18 @@ public final class DownloadCenter {
     }
 
     /** 新建一条任务并返回 id。 */
-    public long begin(String title) {
+    public long begin(String title) { return begin(title, null); }
+
+    public long begin(String title, Runnable owner) {
         final Task t;
         long id;
         synchronized (this) {
             id = ++seq;
             t = new Task(id, title);
             tasks.add(t);
+            if (owner != null) actions.put(id, owner);
         }
-        main.post(new Runnable() {
-            @Override
-            public void run() {
-                notifyChanged();
-            }
-        });
+        schedule();
         return id;
     }
 
@@ -115,33 +120,24 @@ public final class DownloadCenter {
     public void progress(final long id, final int pct, final String msg) {
         synchronized (this) {
             Task t = find(id);
-            if (t == null) return;
+            if (t == null || t.done) return;
             int p = pct < 0 ? 0 : (pct > 100 ? 100 : pct);
             t.progress = p;
             t.message = msg;
         }
-        main.post(new Runnable() {
-            @Override
-            public void run() {
-                notifyChanged();
-            }
-        });
+        schedule();
     }
 
     /** 标记为已完成（进度 100）；条目保留在面板里，等用户叉掉 / 或由调用方 finish(id) 移除。 */
     public void complete(final long id) {
         synchronized (this) {
             Task t = find(id);
-            if (t == null) return;
+            if (t == null || t.done) return;
             t.progress = 100;
             t.done = true;
+            actions.remove(t.id);
         }
-        main.post(new Runnable() {
-            @Override
-            public void run() {
-                notifyChanged();
-            }
-        });
+        schedule();
     }
 
     /** 移除一条任务（取消或完成都走这里）。 */
@@ -149,15 +145,11 @@ public final class DownloadCenter {
         boolean removed;
         synchronized (this) {
             Task t = find(id);
+            actions.remove(id);
             removed = (t != null) && tasks.remove(t);
         }
         if (removed) {
-            main.post(new Runnable() {
-                @Override
-                public void run() {
-                    notifyChanged();
-                }
-            });
+            schedule();
         }
     }
 
@@ -170,15 +162,11 @@ public final class DownloadCenter {
             for (Task t : tasks) {
                 t.progress = 100;
                 t.done = true;
+            actions.remove(t.id);
                 t.message = msg;
             }
         }
-        main.post(new Runnable() {
-            @Override
-            public void run() {
-                notifyChanged();
-            }
-        });
+        schedule();
     }
 
     /** 当前还有多少条「已完成但玩家还没关掉」的任务。 */
@@ -194,18 +182,23 @@ public final class DownloadCenter {
     public void clearAll() {
         synchronized (this) {
             tasks.clear();
+            actions.clear();
         }
-        main.post(new Runnable() {
-            @Override
-            public void run() {
-                notifyChanged();
-            }
-        });
+        schedule();
     }
 
     /** 当前任务快照。 */
     public synchronized List<Task> snapshot() {
-        return new ArrayList<>(tasks);
+        List<Task> result = new ArrayList<>(tasks.size());
+        for (Task task : tasks) {
+            Task copy = new Task(task.id, task.title);
+            copy.progress = task.progress;
+            copy.done = task.done;
+            copy.message = task.message;
+            copy.cancellable = actions.containsKey(task.id);
+            result.add(copy);
+        }
+        return result;
     }
 
     private Task find(long id) {
@@ -220,7 +213,8 @@ public final class DownloadCenter {
         List<Task> copy;
         synchronized (this) {
             ls = new ArrayList<>(listeners);
-            copy = new ArrayList<>(tasks);
+            pending = false;
+            copy = snapshot();
         }
         for (Listener l : ls) {
             try {

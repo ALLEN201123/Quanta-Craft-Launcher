@@ -171,7 +171,12 @@ Handler.Callback {
      */
     @Override
     public void show() {
-        // 不调 super.show()：改为右侧下载面板显示进度（FCL 式）
+        // The classic layout has no side panel. Keep cancel/progress reachable there.
+        if (activity != null && !activity.isFinishing() && !activity.isDestroyed()
+                && activity.findViewById(R.id.download_panel_host) == null) {
+            super.show();
+            com.qcl.launcher.utils.ui.DialogFit.fit(this);
+        }
     }
 
     /** 旧版模态窗口（尺寸压缩）—— 需要回退时把 show() 改回调用本方法。 */
@@ -202,7 +207,7 @@ Handler.Callback {
         this.netSpeedTimer.startSpeedTimer();
         // ★ 1.7.3：右侧下载面板的 ✕ = 取消本次安装（等价于原来对话框的「取消」按钮）
         try {
-            com.qcl.launcher.launcher.download.DownloadCenter.get().setCancelHook(new Runnable() {
+            this.downloadTaskListAdapter.setCancelGroup(new Runnable() {
                 @Override
                 public void run() {
                     GameInstallDialog.this.exit();
@@ -712,7 +717,7 @@ Handler.Callback {
             this.activity.backToLastUI();
             new Thread(() -> this.activity.uiManager.versionListUI.refreshVersionList()).start();
             // ★ 1.7.3：玩家点掉成功框 → 收起已完成状态的下载面板（回到账号/版本/启动栏）
-            com.qcl.launcher.launcher.download.DownloadCenter.get().clearAll();
+            com.qcl.launcher.launcher.download.DownloadCenter.get().pruneFinished();
         });
         this.exitingOnSuccess = true;
         this.exit();
@@ -808,6 +813,10 @@ Handler.Callback {
     }
 
     private void exit() {
+        if (!this.exitingOnSuccess) {
+            if (babricInstallTask != null) babricInstallTask.cancel(true);
+            if (legacyArchiveInstallTask != null) legacyArchiveInstallTask.cancel(true);
+        }
         if (this.minecraftInstallTask != null && this.minecraftInstallTask.getStatus() != null && this.minecraftInstallTask.getStatus() == AsyncTask.Status.RUNNING) {
             this.minecraftInstallTask.cancel(true);
         }
@@ -848,14 +857,7 @@ Handler.Callback {
         // ★ 1.7.3：安装流程结束 → 右侧面板：成功则保留「完成」条目（等玩家点 ✕ / 点成功框），
         //   取消/失败则清空并恢复账号栏。
         try {
-            com.qcl.launcher.launcher.download.DownloadCenter center =
-                    com.qcl.launcher.launcher.download.DownloadCenter.get();
-            center.setCancelHook(null);
-            if (this.exitingOnSuccess) {
-                center.completeAll("安装成功");
-            } else {
-                center.clearAll();
-            }
+            if (this.downloadTaskListAdapter != null) this.downloadTaskListAdapter.endGroup(this.exitingOnSuccess);
         } catch (Throwable ignored) {
         }
         this.dismiss();

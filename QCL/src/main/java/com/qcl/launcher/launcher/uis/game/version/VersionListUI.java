@@ -18,7 +18,14 @@ import com.qcl.launcher.launcher.setting.InitializeSetting;
 import com.qcl.launcher.launcher.setting.SettingUtils;
 import com.qcl.launcher.launcher.uis.tools.BaseUI;
 import com.qcl.launcher.utils.animation.CustomAnimationUtils;
-import com.qcl.launcher.utils.convert.ConvertUtils;
+import android.widget.Toast;
+import com.qcl.launcher.launcher.download.modloader.ModLoaderDetector;
+import com.qcl.launcher.utils.file.FileUtils;
+import com.qcl.launcher.utils.file.VersionFiles;
+import com.qcl.launcher.manifest.AppManifest;
+import com.qcl.launcher.utils.gson.GsonUtils;
+import java.io.File;
+import java.util.Objects;
 
 import java.util.ArrayList;
 
@@ -31,7 +38,11 @@ public class VersionListUI extends BaseUI implements View.OnClickListener {
     private ListView versionList;
 
     public ArrayList<ContentListBean> contentList;
-    public ArrayList<GameListBean> gameList;
+    public ArrayList<GameListBean> gameList = new ArrayList<>();
+    private String loadedRoot;
+    private boolean reading;
+    private boolean readFailed;
+    private int generation;
 
     private ContentListAdapter contentListAdapter;
     private GameListAdapter gameListAdapter;
@@ -99,7 +110,7 @@ public class VersionListUI extends BaseUI implements View.OnClickListener {
             }
         }
 
-        new Thread(this::refreshVersionList).start();
+        refreshVersionList();
     }
 
     @Override
@@ -118,6 +129,14 @@ public class VersionListUI extends BaseUI implements View.OnClickListener {
 
     @Override
     public void onClick(View v) {
+        if (v == startDownloadMcUIText && readFailed) {
+            refreshVersionList();
+            return;
+        }
+        if (v == startDownloadMcUIText && !gameList.isEmpty()) {
+            applyCategoryFilter(0);
+            return;
+        }
         if (v == startDownloadMcUIText || v == startDownloadMcUI){
             activity.uiManager.switchMainUI(activity.uiManager.downloadUI);
             activity.uiManager.downloadUI.downloadUIManager.switchDownloadUI(activity.uiManager.downloadUI.downloadUIManager.downloadMinecraftUI);
@@ -129,7 +148,7 @@ public class VersionListUI extends BaseUI implements View.OnClickListener {
             activity.uiManager.switchMainUI(activity.uiManager.installPackageUI);
         }
         if (v == refresh){
-            new Thread(this::refreshVersionList).start();
+            refreshVersionList();
         }
         if (v == startGlobalSettingUI){
             activity.uiManager.switchMainUI(activity.uiManager.settingUI);
@@ -184,48 +203,113 @@ public class VersionListUI extends BaseUI implements View.OnClickListener {
         gameListAdapter.refreshCurrentVersion(activity.publicGameSetting.currentVersion);
     }
 
-    public void refreshVersionList(){
+    public void directoriesChanged() {
+        // The directory row contains manual children, not an AdapterView. Rebind their positions.
+        init();
+        refreshVersionList();
+    }
+
+    private boolean alive() {
+        return !activity.isDestroyed() && !activity.isFinishing();
+    }
+
+    public void refreshVersionList() {
         activity.runOnUiThread(() -> {
+            if (!alive()) return;
+            final int request = ++generation;
+            final String root = activity.launcherSetting.gameFileDirectory;
+            final String selected = activity.publicGameSetting.currentVersion;
+            if (!Objects.equals(root, loadedRoot)) {
+                gameList = new ArrayList<>();
+                loadedRoot = root;
+            }
+            if (reading) return; // one scan at a time; collapse repeated taps to the latest request
+            reading = true;
+            readFailed = false;
             progressBar.setVisibility(View.VISIBLE);
             startDownloadMcUIText.setVisibility(View.GONE);
             versionList.setVisibility(View.GONE);
+            new Thread(() -> scan(request, root, selected), "QCL-versions").start();
         });
-        // ★★★ 1.6.6 崩溃修复：**这里必须兜住异常**。
-        //
-        //   线上崩栈（HONOR NIC-AN00 / Android 15，2026-11-22 12:36:45）：
-        //     JsonSyntaxException: Expected BEGIN_OBJECT but was BEGIN_ARRAY
-        //     at SettingUtils.getLocalVersionInfo(SettingUtils.java:103)
-        //     at VersionListUI.refreshVersionList(VersionListUI.java:193)
-        //   根因是某个版本目录里的 <名字>.json 根节点是数组（下载损坏 / 别的启动器写坏），
-        //   Gson 抛异常 → 直接打崩整个版本列表页。
-        //
-        //   getLocalVersionInfo 里已经加了 try/catch 兜住单个坏 json；
-        //   这里再兜一层，保证「即使读目录本身出错」也只是列表为空，
-        //   而不是整个页面崩掉 —— 玩家至少还能进设置去修。
+    }
+
+    private void scan(int request, String root, String selected) {
+        ArrayList<GameListBean> result = null;
         try {
-            gameList = SettingUtils.getLocalVersionInfo(activity.launcherSetting.gameFileDirectory, activity.publicGameSetting.currentVersion);
-        } catch (Throwable t) {
-            android.util.Log.e("QCL", "读取本地版本列表失败: " + t);
-            if (gameList == null) {
-                gameList = new java.util.ArrayList<>();
+            File versions = new File(root, "versions");
+            if (versions.exists() && (!versions.isDirectory() || !versions.canRead())) {
+                throw new IllegalStateException("Unreadable versions directory");
             }
+            ArrayList<GameListBean> rows = SettingUtils.getLocalVersionInfo(root, selected);
+            for (GameListBean bean : rows) {
+                try {
+                    bean.loader = ModLoaderDetector.detect(new File(versions, bean.name));
+                } catch (RuntimeException ignored) {
+                    bean.loader = null;
+                }
+            }
+            result = rows;
+        } catch (RuntimeException error) {
+            android.util.Log.w("QCL", "Cannot read version list", error);
         }
+        final ArrayList<GameListBean> complete = result;
         activity.runOnUiThread(() -> {
-            // ★★★ 1.5.0：加载完统一交给 applyCategoryFilter —— 它会按当前分类过滤、
-            //   重建 adapter 并处理「空列表提示」，取代原来写死的「有/无版本」两分支。
+            reading = false;
+            if (!alive()) return;
+            if (generation != request || !Objects.equals(root, activity.launcherSetting.gameFileDirectory)) {
+                refreshVersionList();
+                return;
+            }
+            readFailed = complete == null;
+            if (!readFailed) gameList = complete;
             applyCategoryFilter(categoryFilter);
             progressBar.setVisibility(View.GONE);
         });
     }
 
-    /**
-     * ★★★ 1.5.0：按**顶部分类**过滤版本列表（照 FCL {@code VersionListPage.filterByTab} 的语义）。
-     *
-     * <p>顺序与 FCL 完全一致：0 全部 / 1 Fabric / 2 Forge / 3 NeoForge / 4 其他。
-     * <p>本方法还负责：切选中态、重建 adapter、更新「还没有任何版本」提示的显隐。
-     *
-     * @param cat 分类下标（0~4）
-     */
+    public void renameInstance(String root, String original, String replacement) {
+        if (!VersionFiles.validName(original) || !VersionFiles.validName(replacement) || original.equals(replacement)) return;
+        changeInstance(root, original, replacement);
+    }
+
+    public void deleteConfirmed(String root, String original) {
+        changeInstance(root, original, null);
+    }
+
+    private void changeInstance(String root, String original, String replacement) {
+        if (root == null || !root.equals(activity.launcherSetting.gameFileDirectory)) return;
+        String versions = new File(root, "versions").getPath();
+        new Thread(() -> {
+            boolean done = replacement == null
+                    ? VersionFiles.deleteConfirmed(versions, original)
+                    : FileUtils.renameVersionDir(versions, original, replacement);
+            activity.runOnUiThread(() -> {
+                if (!alive() || !root.equals(activity.launcherSetting.gameFileDirectory)) return;
+                if (!done) {
+                    Toast.makeText(context, replacement == null ? R.string.qcl_delete_error
+                            : R.string.qcl_rename_error, Toast.LENGTH_LONG).show();
+                } else {
+                    if (VersionFiles.selected(root, original, activity.publicGameSetting.currentVersion)) {
+                        String next = replacement;
+                        if (next == null) {
+                            for (GameListBean bean : gameList) {
+                                if (!original.equals(bean.name) && new File(versions, bean.name).isDirectory()) {
+                                    next = bean.name;
+                                    break;
+                                }
+                            }
+                        }
+                        activity.publicGameSetting.currentVersion = next == null ? "" : new File(versions, next).getPath();
+                        GsonUtils.savePublicGameSetting(activity.publicGameSetting, AppManifest.SETTING_DIR + "/public_game_setting.json");
+                        activity.uiManager.mainUI.refreshCurrentVersionDisplay();
+                    }
+                    activity.uiManager.gameManagerUI.onInstanceChanged(original, replacement);
+                }
+                refreshVersionList();
+            });
+        }, "QCL-instance").start();
+    }
+
     private void applyCategoryFilter(int cat) {
         this.categoryFilter = cat;
 
@@ -235,10 +319,11 @@ public class VersionListUI extends BaseUI implements View.OnClickListener {
             if (tabs[i] == null) {
                 continue;
             }
-            tabs[i].setBackground(context.getDrawable(
-                    i == cat ? R.drawable.qcl_launch_block_bg : R.drawable.qcl_button_gray));
-            tabs[i].setAlpha(i == cat ? 1.0f : 0.55f);
+            tabs[i].setSelected(i == cat);
+            tabs[i].setBackgroundResource(i == cat ? R.drawable.qcl_launch_block_bg : R.drawable.qcl_button_gray);
+            tabs[i].setTextColor(context.getColor(i == cat ? R.color.qcl_badge_ink : R.color.qcl_detail));
         }
+        if (reading) return;
 
         if (versionList == null) {
             return;
@@ -259,7 +344,9 @@ public class VersionListUI extends BaseUI implements View.OnClickListener {
         gameListAdapter.refreshCurrentVersion(activity.publicGameSetting.currentVersion);
         versionList.setAdapter(gameListAdapter);
 
-        boolean empty = filtered.isEmpty();
+        boolean empty = filtered.isEmpty() || readFailed;
+        startDownloadMcUIText.setText(readFailed ? R.string.qcl_folder_error
+                : gameList.isEmpty() ? R.string.version_list_ui_none : R.string.qcl_filter_empty);
         startDownloadMcUIText.setVisibility(empty ? View.VISIBLE : View.GONE);
         versionList.setVisibility(empty ? View.GONE : View.VISIBLE);
     }
@@ -275,15 +362,10 @@ public class VersionListUI extends BaseUI implements View.OnClickListener {
         if (cat == 0) {
             return true;   // 全部
         }
-        String loader = null;
-        try {
-            loader = com.qcl.launcher.launcher.download.modloader.ModLoaderDetector.detect(
-                    new java.io.File(activity.launcherSetting.gameFileDirectory + "/versions/" + bean.name));
-        } catch (Throwable ignored) {
-        }
-        boolean fabric = com.qcl.launcher.launcher.download.modloader.ModLoaderDetector.FABRIC.equals(loader);
-        boolean forge = com.qcl.launcher.launcher.download.modloader.ModLoaderDetector.FORGE.equals(loader);
-        boolean neoForge = com.qcl.launcher.launcher.download.modloader.ModLoaderDetector.NEOFORGE.equals(loader);
+        String loader = bean.loader;
+        boolean fabric = ModLoaderDetector.FABRIC.equals(loader);
+        boolean forge = ModLoaderDetector.FORGE.equals(loader);
+        boolean neoForge = ModLoaderDetector.NEOFORGE.equals(loader);
         if (cat == 1) {
             return fabric;
         }

@@ -96,6 +96,11 @@ public final class DownloadSlidePanel {
 
     private void refresh(List<DownloadCenter.Task> tasks) {
         adapter.setTasks(tasks);
+        if (speedText != null) {
+            int done = 0;
+            for (DownloadCenter.Task t : tasks) if (t.done) done++;
+            speedText.setText(done + " / " + tasks.size());
+        }
         // 有任务就显示，没任务就收起（若用户手动收起过，关闭状态由 MainActivity 维护）
     }
 
@@ -130,17 +135,10 @@ public final class DownloadSlidePanel {
             } else {
                 pct.setText(t.progress + "%");
             }
-            cancel.setVisibility(t.done ? View.GONE : View.VISIBLE);
-            cancel.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v2) {
-                    // ★ 1.7.3：取消 = 触发全局取消钩子（等价于原对话框的「取消」按钮），
-                    //   同时把该任务从中心移除。
-                    DownloadCenter.get().cancelCurrent();
-                    DownloadCenter.get().finish(t.id);
-                }
-            });
-            return v;
+            cancel.setVisibility(t.cancellable ? View.VISIBLE : View.GONE);
+        cancel.setContentDescription(context.getString(R.string.qcl_cancel_group));
+        cancel.setOnClickListener(v2 -> DownloadCenter.get().cancel(t.id));
+        return v;
         }
     }
 }

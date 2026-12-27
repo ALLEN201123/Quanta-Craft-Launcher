@@ -82,34 +82,7 @@ public final class CheckBoxTintUtils {
         if (view == null) {
             return;
         }
-        try {
-            if (view instanceof CheckBox) {
-                ((CheckBox) view).setButtonTintList(ColorStateList.valueOf(color));
-            } else if (view instanceof RadioButton) {
-                ((RadioButton) view).setButtonTintList(ColorStateList.valueOf(color));
-            } else if (view instanceof Switch) {
-                Switch sw = (Switch) view;
-                ColorStateList cs = ColorStateList.valueOf(color);
-                sw.setThumbTintList(cs);
-                sw.setTrackTintList(cs);
-            } else if (view instanceof CompoundButton) {
-                ((CompoundButton) view).setButtonTintList(ColorStateList.valueOf(color));
-            } else if (view instanceof ProgressBar) {
-                ProgressBar pb = (ProgressBar) view;
-                ColorStateList cs = ColorStateList.valueOf(color);
-                pb.setIndeterminateTintList(cs);
-                pb.setProgressTintList(cs);
-            } else if (view instanceof ImageView) {
-                // 部分"勾选态图标"是用 ImageView + background 做的，统一染一下着色
-                // （只对已设 tint 的生效，不会破坏普通图片）
-                ImageView iv = (ImageView) view;
-                Drawable d = iv.getDrawable();
-                if (d != null && iv.getImageTintList() != null) {
-                    iv.setImageTintList(ColorStateList.valueOf(color));
-                }
-            }
-        } catch (Throwable ignored) {
-        }
+        ThemeTintWatcher.tintNode(view, color);
         if (view instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) view;
             int n = g.getChildCount();

@@ -40,7 +40,7 @@
                 android:layout_width="200dp"
                 android:layout_height="40dp"
                 android:background="@drawable/launcher_setting_button"
-                android:textColor="@color/colorAccent"
+                android:textColor="@color/colorLinkBlue"
                 android:textSize="@dimen/text_size_middle"
                 android:text="@string/dialog_input_add_text"/>
 
@@ -69,7 +69,7 @@
                     android:background="@drawable/launcher_setting_button"
                     android:text="×"
                     android:textSize="@dimen/text_size_big"
-                    android:textColor="@color/colorAccent"
+                    android:textColor="@color/colorLinkBlue"
                     android:id="@+id/clear_input_text"/>
 
             </LinearLayout>
@@ -89,7 +89,7 @@
                     android:background="@drawable/launcher_setting_button"
                     android:text="@string/dialog_input_send"
                     android:textSize="@dimen/text_size_middle"
-                    android:textColor="@color/colorAccent"
+                    android:textColor="@color/colorLinkBlue"
                     android:id="@+id/send_text"/>
 
                 <Button
@@ -102,7 +102,7 @@
                     android:background="@drawable/launcher_setting_button"
                     android:text="@string/dialog_input_negative"
                     android:textSize="@dimen/text_size_middle"
-                    android:textColor="@color/colorAccent"
+                    android:textColor="@color/colorLinkBlue"
                     android:id="@+id/exit"/>
 
             </LinearLayout>

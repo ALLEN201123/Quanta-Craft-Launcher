@@ -34,7 +34,7 @@
             android:padding="8dp"
             android:text="@string/download_ui_favorite_refresh"
             android:textSize="13sp"
-            android:textColor="@color/colorAccent"/>
+            android:textColor="@color/colorLinkBlue"/>
     </LinearLayout>
 
     <LinearLayout

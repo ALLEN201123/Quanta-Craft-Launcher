@@ -167,7 +167,7 @@
                             android:singleLine="true"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:textColor="@color/colorLightWhite"
+                            android:textColor="@color/qcl_detail"
                             android:textSize="@dimen/text_size_middle"
                             android:id="@+id/cache_content_text" />
 
@@ -186,7 +186,7 @@
                         android:gravity="center"
                         android:text="@string/universal_setting_ui_clear_cache"
                         android:textSize="@dimen/text_size_middle"
-                        android:textColor="@color/colorAccent"
+                        android:textColor="@color/colorLinkBlue"
                         android:id="@+id/clear_cache"
                         android:background="@drawable/launcher_setting_button"/>
 
@@ -341,7 +341,7 @@
                         android:background="@drawable/launcher_setting_button"
                         android:text="@string/universal_setting_ui_export_log"
                         android:textSize="@dimen/text_size_middle"
-                        android:textColor="@color/colorAccent"/>
+                        android:textColor="@color/colorLinkBlue"/>
 
                 </LinearLayout>
 

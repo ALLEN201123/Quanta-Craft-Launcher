@@ -29,6 +29,7 @@ package com.qcl.launcher.launcher;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import com.qcl.launcher.utils.ui.PhoneLayout;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -100,7 +101,7 @@ implements View.OnClickListener {
 
         public void handleMessage(@NonNull Message msg) {
             super.handleMessage(msg);
-            if (msg.what == 0 && !MainActivity.this.isLoaded) {
+            if (msg.what == 0 && !isFinishing() && !isDestroyed() && !MainActivity.this.isLoaded) {
                 MainActivity.this.exteriorConfig = ATE.config((Context)MainActivity.this, null);
                 MainActivity.this.backBar = (LinearLayout)MainActivity.this.findViewById(R.id.qcl_back_bar);
                 MainActivity.this.backToLastUI = (ImageButton)MainActivity.this.findViewById(R.id.back_to_last_ui);
@@ -229,6 +230,7 @@ implements View.OnClickListener {
             // 翻译表加载失败绝不影响启动
         }
         this.setContentView(R.layout.activity_main);
+        lastAppliedUiMode = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
         this.launcherLayout = (LinearLayout)this.findViewById(R.id.launcher_layout);
         this.init();
     }
@@ -426,109 +428,28 @@ implements View.OnClickListener {
      * 必须**自动退回旧排版** —— 否则启动器直接白屏，而「设置 → 外观」也进不去，
      * 玩家连切回来都做不到，等于变砖。
      */
+    private com.qcl.launcher.utils.ui.PhoneChrome phone;
+
     public void inflateMainUi() {
-        try {
-            View host = this.findViewById(R.id.main_ui_host);
-            if (!(host instanceof ViewGroup)) return;
-            ViewGroup group = (ViewGroup) host;
-            if (group.getChildCount() > 0) return;   // 幂等：别重复 inflate
-            boolean useNew = this.launcherSetting == null || this.launcherSetting.useNewLayout();
-            LayoutInflater.from(this).inflate(useNew ? R.layout.ui_main_new : R.layout.ui_main, group, true);
-            // ★★★ 1.5.0：新排版专属 —— 把「左侧常驻导航条」「右侧常驻栏」inflate 到
-            //   activity_main 顶层的两个 host 里（照 FCL 的 left_menu / right_menu）。
-            //   ★ 旧排版**完全不进这个分支**，两个 host 保持 GONE —— 旧排版行为零变化。
-            //   ★ 为什么不在 ui_main_new.xml 里：那个布局随主界面被 onStop 一起隐藏，
-            //     放进去的话切到版本列表/下载页时左右栏就没了，就不是"常驻"了。
-            if (useNew) {
-                inflateNewLayoutChrome();
-            }
-        } catch (Throwable t) {
-            try {
-                ViewGroup group = (ViewGroup) this.findViewById(R.id.main_ui_host);
-                if (group != null && group.getChildCount() == 0) {
-                    LayoutInflater.from(this).inflate(R.layout.ui_main, group, true);
-                }
-            } catch (Throwable ignored) {
-                // 连旧排版都 inflate 不了就真没救了，交给上层按空界面处理。
-            }
+        if (phone == null) {
+            phone = new com.qcl.launcher.utils.ui.PhoneChrome(this,
+                    () -> launcherSetting == null || launcherSetting.showAccountModel);
         }
+        phone.mount(launcherSetting == null || launcherSetting.useNewLayout());
     }
 
-    /**
-     * ★★★ 1.5.0 新排版专属：把左右两栏（左侧纯图标导航条 + 右侧账号/版本/启动栏）
-     * inflate 到 activity_main 顶层，让它们**跨页面常驻**（照 FCL 的 left_menu / right_menu）。
-     *
-     * <p>★ 只在 {@code useNewLayout()} 为真时调用；旧排版绝不会进这里。
-     * <p>★ 幂等：host 里已经有子 View 就跳过，避免 Activity 重建时叠两份
-     * （叠两份 → 同名 id 重复 → findViewById 只抓第一个 → 点一套动另一套）。
-     * <p>★ 任何失败都只 printStackTrace：宁可没有常驻栏，也不能让启动器起不来。
-     */
-    private void inflateNewLayoutChrome() {
-        try {
-            View leftHost = this.findViewById(R.id.new_left_nav_host);
-            if (leftHost instanceof ViewGroup && ((ViewGroup) leftHost).getChildCount() == 0) {
-                LayoutInflater.from(this).inflate(R.layout.ui_main_new_left, (ViewGroup) leftHost, true);
-                leftHost.setVisibility(View.VISIBLE);
-            }
-        } catch (Throwable t) {
-            t.printStackTrace();
-        }
-        try {
-            View rightHost = this.findViewById(R.id.new_right_panel_host);
-            if (rightHost instanceof ViewGroup && ((ViewGroup) rightHost).getChildCount() == 0) {
-                LayoutInflater.from(this).inflate(R.layout.ui_main_new_right, (ViewGroup) rightHost, true);
-                rightHost.setVisibility(View.VISIBLE);
-            }
-        } catch (Throwable t) {
-            t.printStackTrace();
-        }
-        // ★★★ 关键：左右两栏是**浮在最上层**的，而二级页面（版本列表/下载/设置…）
-        //   都是 match_parent 全屏铺满 —— 不加避让的话内容会被两栏压住。
-        //   做法：等两栏量好尺寸后，把 content 容器（main_ui_container）加上等宽的左右内边距，
-        //   所有二级页面就自动被"夹"在中间（这正是 FCL 的 ViewPager 效果）。
-        applyChromeInsets();
+    public void setChromePage(int id, boolean home) {
+        if (phone != null) phone.setChromePage(id, home);
     }
 
-    /**
-     * ★ 1.5.0：按左右常驻栏的实际宽度，给内容容器加左右内边距（照 FCL 三段式布局）。
-     * <p>★ 必须 post 到下一帧再量 —— inflate 完这一帧两栏宽度还是 0，直接量会得到 0 padding。
-     * <p>★ 只在内容容器上做一次；重复调用只更新数值，不会累加。
-     */
-    private void applyChromeInsets() {
-        final View content = this.findViewById(R.id.main_ui_container);
-        final View leftHost = this.findViewById(R.id.new_left_nav_host);
-        final View rightHost = this.findViewById(R.id.new_right_panel_host);
-        if (content == null || leftHost == null || rightHost == null) {
-            return;
-        }
-        content.post(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    int l = leftHost.getVisibility() == View.VISIBLE ? leftHost.getWidth() : 0;
-                    int r = rightHost.getVisibility() == View.VISIBLE ? rightHost.getWidth() : 0;
-                    content.setPadding(l, 0, r, 0);
-                } catch (Throwable t) {
-                    t.printStackTrace();
-                }
-            }
-        });
+    public void refreshHomeSpace() {
+        if (phone != null) phone.refreshHomeSpace();
     }
 
-    /*
-     * ★★★ 1.5.0：**草方块 UI 已彻底删除**（那套主题一堆 bug，用户要求移除）。
-     *
-     * 原来这里是 applyUiTheme() → QclThemeUtils.apply(activity, uiTheme)，
-     * 由 QclThemeUtils 递归遍历整棵视图树，按「面板角色」把背景换成草方块贴图、
-     * 把文字染成草方块配色；传别的值则从 view tag 里取回原值做**还原**。
-     *
-     * 现在开关、字段（launcherSetting.uiTheme）、整套 QclThemeUtils
-     * 以及 qcl_grass_* 那 9 个 drawable 全部删掉了 —— 没有任何代码再改这些背景，
-     * 自然也不需要「还原」，所以这个方法整个移除。
-     * 视图背景就由布局文件本身说了算，干净可控。
-     */
-
+    @Override
     protected void onDestroy() {
+        loadingHandler.removeCallbacksAndMessages(null);
+        if (uiManager!=null && uiManager.mainUI!=null) uiManager.mainUI.disposePanel();
         if (this.dynamicBackground != null) {
             this.dynamicBackground.stop();
         }
@@ -631,31 +552,16 @@ implements View.OnClickListener {
     }
 
     public void backToLastUI() {
-        if (this.isLoaded) {
-            if (this.uiManager.currentUI == this.uiManager.mainUI) {
-                // ★★★ 1.5.0 修复（用户对照 FCL 后指出"返回按钮逻辑不准确"）：
-                //   **已经在主界面就什么都不做**，绝不退出启动器。
-                //
-                //   FCL 的链路：返回按钮 → uiManager.onBackPressed() → currentUI.onBackPressed()，
-                //   而 FCLBaseUI.onBackPressed() 在 defaultBackEvent 为空时是**空实现**
-                //   ⇒ FCL 在主界面上点返回是**没有动作**的。
-                //
-                //   原来这里调 backToDeskTop()：左栏返回按钮是**常驻**的，主界面上它也在那儿，
-                //   点一下就把整个启动器退到桌面（用户原话"不能整这样的逻辑"）。
-                //   ★ 系统返回键（onBackPressed → backToLastUI）同样不再退出主界面。
-                return;
-            }
-            this.uiManager.uis.get(this.uiManager.uis.size() - 1).onStop();
-            this.uiManager.uis.remove(this.uiManager.uis.size() - 1);
-            this.uiManager.currentUI = this.uiManager.uis.get(this.uiManager.uis.size() - 1);
-            this.uiManager.uis.get(this.uiManager.uis.size() - 1).onStart();
-        }
+        if (!isLoaded || uiManager == null || uiManager.currentUI == uiManager.mainUI) return;
+        if (uiManager.currentUI != null) uiManager.currentUI.onStop();
+        if (!uiManager.uis.isEmpty() && uiManager.uis.get(uiManager.uis.size()-1)==uiManager.currentUI)
+            uiManager.uis.remove(uiManager.uis.size()-1);
+        uiManager.resumeTop();
     }
 
     public void backToHome() {
-        this.uiManager.switchMainUI(this.uiManager.mainUI);
-        this.uiManager.uis.clear();
-        this.uiManager.uis.add(this.uiManager.mainUI);
+        if (uiManager!=null && uiManager.currentUI != uiManager.mainUI)
+            uiManager.switchMainUI(uiManager.mainUI);
     }
 
     public void closeCurrentUI() {
@@ -672,59 +578,9 @@ implements View.OnClickListener {
         this.uiManager.removeUIIfExist(this.uiManager.downloadOptifineUI);
         this.uiManager.removeUIIfExist(this.uiManager.downloadQuiltUI);
         this.uiManager.removeUIIfExist(this.uiManager.downloadQuiltAPIUI);
-        // ★★★★★ 2026-10-16 **修「closeCurrentUI 在空栈时崩溃 / 页面变空白」**。
-        //
-        //   老代码这里直接 `uis.get(uis.size() - 1)`：
-        //     · 栈为空时抛 IndexOutOfBoundsException ⇒ 本次收尾流程整个中断，
-        //       下面的 onStop 一串全不执行 ⇒ 被移除的页面视图**不隐藏**，
-        //       一直压在目标页上 ⇒ 用户看到的就是**空白 / 滚木**；
-        //     · 而且一旦崩在中间，currentUI 与实际可见视图就永久错位。
-        //   ⇒ 加空栈保护（空栈时退回主界面），保证后面的收尾逻辑一定跑得到。
-        if (!this.uiManager.uis.isEmpty()) {
-            this.uiManager.uis.get(this.uiManager.uis.size() - 1).onStart();
-        } else if (this.uiManager.mainUI != null) {
-            this.uiManager.mainUI.onStart();
-        }
-        if (this.uiManager.currentUI == this.uiManager.exportWorldUI) {
-            this.uiManager.exportWorldUI.onStop();
-        }
-        if (this.uiManager.currentUI == this.uiManager.installPackageUI) {
-            this.uiManager.installPackageUI.onStop();
-        }
-        if (this.uiManager.currentUI == this.uiManager.exportPackageTypeUI) {
-            this.uiManager.exportPackageTypeUI.onStop();
-        }
-        if (this.uiManager.currentUI == this.uiManager.exportPackageInfoUI) {
-            this.uiManager.exportPackageInfoUI.onStop();
-        }
-        if (this.uiManager.currentUI == this.uiManager.exportPackageFileUI) {
-            this.uiManager.exportPackageFileUI.onStop();
-        }
-        if (this.uiManager.currentUI == this.uiManager.installGameUI) {
-            this.uiManager.installGameUI.onStop();
-        }
-        if (this.uiManager.currentUI == this.uiManager.downloadForgeUI) {
-            this.uiManager.downloadForgeUI.onStop();
-        }
-        if (this.uiManager.currentUI == this.uiManager.downloadFabricUI) {
-            this.uiManager.downloadFabricUI.onStop();
-        }
-        if (this.uiManager.currentUI == this.uiManager.downloadFabricAPIUI) {
-            this.uiManager.downloadFabricAPIUI.onStop();
-        }
-        if (this.uiManager.currentUI == this.uiManager.downloadLiteLoaderUI) {
-            this.uiManager.downloadLiteLoaderUI.onStop();
-        }
-        if (this.uiManager.currentUI == this.uiManager.downloadOptifineUI) {
-            this.uiManager.downloadOptifineUI.onStop();
-        }
-        if (this.uiManager.currentUI == this.uiManager.downloadQuiltUI) {
-            this.uiManager.downloadQuiltUI.onStop();
-        }
-        if (this.uiManager.currentUI == this.uiManager.downloadQuiltAPIUI) {
-            this.uiManager.downloadQuiltAPIUI.onStop();
-        }
-        this.uiManager.currentUI = this.uiManager.uis.get(this.uiManager.uis.size() - 1);
+        this.uiManager.removeUIIfExist(this.uiManager.downloadNeoForgeUI);
+        this.uiManager.removeUIIfExist(this.uiManager.simpleListUI);
+        this.uiManager.resumeTop();
     }
 
     public void backToDeskTop() {
@@ -741,7 +597,7 @@ implements View.OnClickListener {
     }
 
     /** ★ 1.5.2：选 jar 用的请求码（与 JarLauncherUI / onActivityResult 保持一致）。 */
-    public static final int REQUEST_PICK_JAR = 0x4A4152;   // "JAR"
+    public static final int REQUEST_PICK_JAR = 0x4A52;   // "JAR"
 
     /**
      * ★ 1.5.2 新增：打开文件选择器，让玩家选一个 .jar。
@@ -780,8 +636,8 @@ implements View.OnClickListener {
             SkinLibraryDialog.getInstance().onActivityResult(requestCode, resultCode, data);
         }
         // ★★★★★ 2026-10-17（1.5.2 新增）JAR 启动：文件选择结果 → 用独立进程跑那个 jar。
-        //   请求码与 MainUI.REQUEST_PICK_JAR 保持一致（0x4A4152 = "JAR"）。
-        if (requestCode == 0x4A4152 && resultCode == RESULT_OK && data != null) {
+        //   请求码与 MainUI.REQUEST_PICK_JAR 保持一致（0x4A52 = "JAR"）。
+        if (requestCode == REQUEST_PICK_JAR && resultCode == RESULT_OK && data != null) {
             try {
                 // ★ FileChooser 单选的返回键名就是 "path"（见 FileChooser.java:196）
                 String path = data.getStringExtra("path");
@@ -844,11 +700,8 @@ implements View.OnClickListener {
         //   ★ 只在真的变了才重建（拿当前配置的 uiMode 位比对），
         //     避免旋转屏幕 / 改字体大小等其它配置变更也触发重建。
         try {
-            int newMode = newConfig.uiMode & Configuration.UI_MODE_NIGHT_MASK;
-            int curMode = getResources().getConfiguration().uiMode
-                    & Configuration.UI_MODE_NIGHT_MASK;
-            if (newMode != curMode) {
-                // ★ 记到字段里，供重建后再次比对，防止无限重建
+            int newMode = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+            if (PhoneLayout.changed(lastAppliedUiMode, newMode)) {
                 this.lastAppliedUiMode = newMode;
                 recreate();
                 return;

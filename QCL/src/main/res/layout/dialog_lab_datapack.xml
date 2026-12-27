@@ -3,7 +3,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:scrollbars="none"
-    android:background="@color/qcl_dialog_night_bg">
+    android:background="@drawable/qcl_sheet">
 
     <LinearLayout
         android:orientation="vertical"
@@ -118,7 +118,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:textSize="11sp"
-            android:textColor="@color/colorAccent"
+            android:textColor="@color/colorLinkBlue"
             android:text="@string/lab_dp_hint_validate"/>
 
         <Button

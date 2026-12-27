@@ -9,6 +9,15 @@ public class DownloadTaskListBean {
     public String sha1;
     public String url;
 
+    public boolean matches(DownloadTaskListBean other) {
+        if (this == other) return true;
+        if (other == null) return false;
+        if (path != null && !path.isEmpty() && other.path != null && !other.path.isEmpty()
+                && !path.equals(other.path)) return false;
+        if (url != null && !url.isEmpty()) return url.equals(other.url);
+        return (other.url == null || other.url.isEmpty()) && name != null && name.equals(other.name);
+    }
+
     public DownloadTaskListBean withFallback(String str) {
         if (str == null || str.equals(this.url)) {
             str = null;

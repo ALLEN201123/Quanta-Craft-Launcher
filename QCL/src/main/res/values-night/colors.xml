@@ -16,8 +16,8 @@
 <resources>
     <!-- ================= 面板 / 背景（成对翻转的「底」） ================= -->
     <!-- 浅色：近白半透明 #C8EDEDED / #C0E3E3E3；夜间：深色半透明 -->
-    <color name="qcl_panel_gray">#E61A1F26</color>
-    <color name="qcl_panel_gray_alt">#E61F252D</color>
+    <color name="qcl_panel_gray">#F322323D</color>
+    <color name="qcl_panel_gray_alt">#EF1B2A35</color>
     <!-- 浅色：近白 #BCE6E6E6；夜间：深色 -->
     <color name="launcher_ui_background_light">#E6171C22</color>
     <color name="launcher_ui_background">#00000000</color>
@@ -25,7 +25,7 @@
     <!-- ================= 文字（成对翻转的「字」） ================= -->
     <!-- ★★★ 这一行是全局最关键的一处：946 个布局引用它当"正文黑字"。
          夜间背景变深后如果还是 #000000 就完全看不见了 → 必须翻白。 -->
-    <color name="colorPureBlack">#FFFFFFFF</color>
+    <color name="colorPureBlack">#ECF4F6</color>
     <!-- 浅色态用它当"次要黑字/图标"，夜间翻成浅白 -->
     <color name="colorLightWhite">#B3FFFFFF</color>
     <color name="colorPureWhite">#FFFFFFFF</color>
@@ -41,7 +41,7 @@
     <color name="colorShallowWhite">#40FFFFFF</color>
 
     <!-- ================= 链接色（深底上要更亮才看得清） ================= -->
-    <color name="colorLinkBlue">#3DD6C0</color>
+    <color name="colorLinkBlue">#79DFCB</color>
     <color name="colorLinkBlueDark">#8FE7DA</color>
     <color name="colorTextBlue">#C9EFFF</color>
 
@@ -52,29 +52,44 @@
     <!-- ================= 对话框（必须**不透明**） ================= -->
     <!-- ★★ 对话框是在「另一个窗口」里绘制的，底下是我们半透明的页面；
          底绝不能也用半透明色，否则会透出后面的画面、字看不清 → 用实心深色。 -->
-    <color name="qcl_dialog_night_bg">#FF1A1F26</color>
+    <color name="qcl_dialog_night_bg">#192833</color>
 
     <!-- ================= 新排版左右栏底板（半透明，昼夜成对） ================= -->
     <!-- 日间 values/ = #B3EDEDED（浅灰板 + 深色图标/文字）→ 夜间翻成深色板。
          白色图标与 colorPureBlack(已翻白) 的文字压在深色板上都清晰。 -->
-    <color name="qcl_nav_panel_bg">#B3171C22</color>
+    <color name="qcl_nav_panel_bg">#F0111F29</color>
     <!-- 按下态（夜间） -->
-    <color name="qcl_nav_panel_bg_pressed">#CC0B0E12</color>
+    <color name="qcl_nav_panel_bg_pressed">#404FC6B0</color>
     <!-- 账号卡片 / 版本行的文字色：日间近黑 → 夜间翻白 -->
-    <color name="qcl_nav_text_primary">#FFFFFFFF</color>
-    <color name="qcl_nav_text_secondary">#B3FFFFFF</color>
+    <color name="qcl_nav_text_primary">#F0F7FA</color>
+    <color name="qcl_nav_text_secondary">#BBCCD4</color>
     <!-- 右侧「启动区块」底板：日间淡白 → 夜间淡黑（把壁纸压暗，白色字清晰） -->
-    <color name="qcl_launch_block_bg">#59000000</color>
+    <color name="qcl_launch_block_bg">#EB2A3E4B</color>
 
     <!-- 版本列表容器底：日间近白半透明 → 夜间深色半透明 -->
-    <color name="qcl_version_list_bg">#9E171C22</color>
+    <color name="qcl_version_list_bg">#F21C2B36</color>
 
 <!-- ★★★ 1.5.0：按钮跟随主题（夜间态）。
      ★ 用户明确要求：**底色日夜都是深色**，**字不跟着转深**（始终浅色）。
      ★ 底色本身引用主题 `?android:attr/colorAccent`（斑驳森林 #865D58，
        夜间刻意保持不变 —— 该色在深浅底上都成立），这里只定义按下态与文字色。 -->
-    <color name="qcl_dialog_btn_pressed">#FF161D25</color>
+    <color name="qcl_dialog_btn_pressed">#074F49</color>
     <!-- ★ 深色兜底底色：与日间同值（斑驳森林 #865D58 在深浅底上都成立）。 -->
-    <color name="qcl_dialog_btn_fallback">#FF865D58</color>
-    <color name="qcl_dialog_btn_text">#FFF2F6FA</color>
+    <color name="qcl_dialog_btn_fallback">#116C63</color>
+    <color name="qcl_dialog_btn_text">#FFFFFF</color>
+    <color name="colorPrimary">#116C63</color>
+    <color name="colorAccent">#116C63</color>
+    <color name="qcl_card">#F41B2B37</color>
+    <color name="qcl_hairline">#29C1E1ED</color>
+    <color name="qcl_surface">#F015242F</color>
+    <color name="qcl_field">#862D414E</color>
+    <color name="qcl_pressed">#464CBDAC</color>
+    <color name="qcl_selected">#C026524F</color>
+    <color name="qcl_detail">#C5D7DC</color>
+    <color name="qcl_on_ink">#EFF9F8</color>
+    <color name="qcl_badge">#214A46</color>
+    <color name="qcl_badge_ink">#9FF1DC</color>
+    <color name="qcl_muted_icon">#C8D9E2</color>
+    <color name="qcl_chrome_bg">#F20F1F2A</color>
+    <color name="qcl_check_off">#A4B4C0</color>
 </resources>

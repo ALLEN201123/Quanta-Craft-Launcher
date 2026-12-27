@@ -92,7 +92,12 @@ Handler.Callback {
      */
     @Override
     public void show() {
-        // 不调 super.show()：改为右侧下载面板显示进度（FCL 式）
+        // The classic layout has no side panel. Keep cancel/progress reachable there.
+        if (activity != null && !activity.isFinishing() && !activity.isDestroyed()
+                && activity.findViewById(R.id.download_panel_host) == null) {
+            super.show();
+            com.qcl.launcher.utils.ui.DialogFit.fit(this);
+        }
     }
 
     private void init() {
@@ -175,7 +180,7 @@ Handler.Callback {
         this.downloadTask.setMaxTask(maxDownloadTask);
         // ★ 1.7.3：右侧下载面板的 ✕ = 取消本次下载（等价于原对话框的「取消」）
         try {
-            com.qcl.launcher.launcher.download.DownloadCenter.get().setCancelHook(new Runnable() {
+            this.downloadTaskListAdapter.setCancelGroup(new Runnable() {
                 @Override
                 public void run() {
                     DownloadDialog.this.isCancelledByUser = true;
@@ -206,14 +211,7 @@ Handler.Callback {
         this.netSpeedTimer.stopSpeedTimer();
         // ★ 1.7.3：下载结束 → 成功则保留「完成」条目等玩家 ✕ 收起；取消/失败则清空并恢复账号栏
         try {
-            com.qcl.launcher.launcher.download.DownloadCenter center =
-                    com.qcl.launcher.launcher.download.DownloadCenter.get();
-            center.setCancelHook(null);
-            if (this.exitingOnSuccess) {
-                center.completeAll("下载完成");
-            } else {
-                center.clearAll();
-            }
+            if (this.downloadTaskListAdapter != null) this.downloadTaskListAdapter.endGroup(this.exitingOnSuccess);
         } catch (Throwable ignored) {
         }
         this.dismiss();

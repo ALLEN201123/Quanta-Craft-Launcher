@@ -21,7 +21,7 @@
             android:singleLine="true"
             android:ellipsize="end"
             android:textColor="@color/colorPureBlack"
-            android:textSize="11sp" />
+            android:textSize="12sp" />
 
         <ImageButton
             android:id="@+id/item_dl_cancel"
@@ -47,7 +47,7 @@
         android:layout_height="wrap_content"
         android:gravity="center"
         android:singleLine="true"
-        android:textSize="10sp"
-        android:textColor="@color/colorLightWhite" />
+        android:textSize="12sp"
+        android:textColor="@color/qcl_detail" />
 
 </LinearLayout>

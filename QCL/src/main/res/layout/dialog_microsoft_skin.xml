@@ -4,7 +4,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:padding="10dp"
-    android:background="@color/qcl_dialog_night_bg">
+    android:background="@drawable/qcl_sheet">
 
     <!-- 上半部分：左人物 + 右操作区 -->
     <LinearLayout

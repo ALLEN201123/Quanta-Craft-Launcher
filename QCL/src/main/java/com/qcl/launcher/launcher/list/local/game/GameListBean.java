@@ -32,6 +32,7 @@ package com.qcl.launcher.launcher.list.local.game;
 public class GameListBean {
 
     public String iconPath;
+    public transient String loader;
     public boolean isSelected;
 
     /** 文件夹名（玩家可改，界面上显示的也是它）。 */

@@ -1,0 +1,24 @@
+<resources>
+    <string name="qcl_home">Home</string>
+    <string name="qcl_manage">Instance settings</string>
+    <string name="qcl_java">Run JAR</string>
+    <string name="qcl_logs">Last launch log</string>
+    <string name="qcl_back">Back</string>
+    <string name="qcl_prev">Previous announcement</string>
+    <string name="qcl_next">Next announcement</string>
+    <string name="qcl_cancel_group">Cancel this download group</string>
+    <string name="qcl_name_error">Use a valid folder name without slashes or trailing spaces.</string>
+    <string name="qcl_rename_error">Could not rename. Check the name, files and storage permissions.</string>
+    <string name="qcl_delete_error">Could not delete the instance. Check storage permissions.</string>
+    <string name="qcl_folder_error">Could not load this folder. Tap to retry.</string>
+    <string name="qcl_filter_empty">No matches. Show all versions</string>
+    <string name="qcl_get_game">Install game</string>
+    <string name="qcl_play_short">Play</string>
+    <string name="qcl_install_short">Install</string>
+    <string name="qcl_no_account">No account</string>
+    <string name="qcl_add_account">Add account</string>
+    <string name="qcl_no_game">No game</string>
+    <string name="qcl_tasks_short">Tasks</string>
+    <string name="qcl_tasks_empty">No current downloads</string>
+    <string name="qcl_news_empty">No announcements to show</string>
+</resources>

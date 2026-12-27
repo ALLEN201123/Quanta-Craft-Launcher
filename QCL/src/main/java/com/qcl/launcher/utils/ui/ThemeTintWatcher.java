@@ -86,7 +86,9 @@ public final class ThemeTintWatcher {
         tintNode(view, color);
         if (view instanceof ViewGroup) {
             final ViewGroup g = (ViewGroup) view;
-            attachHook(g);
+            // Never take the hierarchy listener from RadioGroup, AdapterView or custom controls.
+            if (g.getClass()==android.widget.LinearLayout.class || g.getClass()==android.widget.FrameLayout.class
+                    || g.getClass()==android.widget.RelativeLayout.class) attachHook(g);
             int n = g.getChildCount();
             for (int i = 0; i < n; i++) {
                 hookAndTint(g.getChildAt(i), color);
@@ -130,67 +132,30 @@ public final class ThemeTintWatcher {
      * 对单个节点按与 {@code ThemeRefreshUtils.retintButtons} / {@code CheckBoxTintUtils}
      * 完全一致的规则染色（幂等）。
      */
-    private static void tintNode(View view, int color) {
-        if (view == null || color == 0) {
-            return;
+    static void tintNode(View view, int color) {
+        if (view == null || color == 0) return;
+        if (view instanceof CompoundButton) {
+            CompoundButton button = (CompoundButton)view;
+            int off = view.getContext().getColor(com.qcl.launcher.R.color.qcl_check_off);
+            int[][] states = { {-android.R.attr.state_enabled}, {android.R.attr.state_checked}, {} };
+            int disabled = (off & 0xffffff) | 0x55000000;
+            int active = color | 0xff000000;
+            boolean night=(view.getResources().getConfiguration().uiMode
+                    & android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES;
+            if (!night && DeckColor.luminance(active)>.32) active=DeckColor.launch(active);
+            if (night && DeckColor.luminance(active)<.18) active=view.getContext().getColor(com.qcl.launcher.R.color.colorLinkBlue);
+            ColorStateList accents = new ColorStateList(states,new int[]{disabled,active,off});
+            if (button instanceof Switch) {
+                Switch sw=(Switch)button;
+                sw.setThumbTintList(accents);
+                sw.setTrackTintList(new ColorStateList(states,new int[]{disabled,
+                        (active & 0xffffff)|0x75000000,(off & 0xffffff)|0x44000000}));
+            } else button.setButtonTintList(accents);
+        } else if (view instanceof ProgressBar) {
+            ProgressBar pb=(ProgressBar)view;
+            ColorStateList palette=ColorStateList.valueOf(color);
+            pb.setIndeterminateTintList(palette);
+            pb.setProgressTintList(palette);
         }
-        try {
-            if (view instanceof Switch) {
-                Switch sw = (Switch) view;
-                ColorStateList cs = ColorStateList.valueOf(color);
-                sw.setThumbTintList(cs);
-                sw.setTrackTintList(cs);
-                return;
-            }
-            if (view instanceof CompoundButton) {
-                ((CompoundButton) view).setButtonTintList(ColorStateList.valueOf(color));
-                return;
-            }
-            if (view instanceof ProgressBar) {
-                ProgressBar pb = (ProgressBar) view;
-                ColorStateList cs = ColorStateList.valueOf(color);
-                pb.setIndeterminateTintList(cs);
-                pb.setProgressTintList(cs);
-                return;
-            }
-            if (view instanceof ImageView && !(view instanceof ImageButton)) {
-                ImageView iv = (ImageView) view;
-                Drawable d = iv.getDrawable();
-                if (d != null && iv.getImageTintList() != null) {
-                    iv.setImageTintList(ColorStateList.valueOf(color));
-                }
-                return;
-            }
-            if (view instanceof Button || view instanceof ImageButton) {
-                Drawable bg = view.getBackground();
-                if (bg instanceof GradientDrawable) {
-                    Drawable m = bg.mutate();
-                    if (m instanceof GradientDrawable) {
-                        ((GradientDrawable) m).setColor(color);
-                    }
-                } else if (bg != null) {
-                    Drawable m = bg.mutate();
-                    m.setTintList(ColorStateList.valueOf(withAlpha(color, 0x55)));
-                    m.setTintMode(android.graphics.PorterDuff.Mode.SRC_IN);
-                    view.setBackground(m);
-                }
-                return;
-            }
-            if (view instanceof TextView && view.isClickable()) {
-                Drawable bg = view.getBackground();
-                if (bg != null) {
-                    Drawable m = bg.mutate();
-                    m.setTintList(ColorStateList.valueOf(withAlpha(color, 0x33)));
-                    m.setTintMode(android.graphics.PorterDuff.Mode.SRC_IN);
-                    view.setBackground(m);
-                }
-            }
-        } catch (Throwable ignored) {
-        }
-    }
-
-    private static int withAlpha(int color, int alpha0to255) {
-        int a = Math.max(0, Math.min(255, alpha0to255));
-        return (color & 0x00FFFFFF) | (a << 24);
     }
 }

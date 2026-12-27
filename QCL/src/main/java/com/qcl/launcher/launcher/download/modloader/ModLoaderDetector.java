@@ -3,7 +3,6 @@ package com.qcl.launcher.launcher.download.modloader;
 import com.qcl.launcher.R;
 
 import java.io.File;
-import java.nio.file.Files;
 import java.util.List;
 
 /**
@@ -54,9 +53,6 @@ public final class ModLoaderDetector {
     /** LiteLoader */
     public static final String LITELOADER = "liteloader";
 
-    /** 兜底扫目录时不想误认的 json（登记表自身） */
-    private static final String REGISTRY_FALLBACK_NAME = "qcl_jarmods.json";
-
     private ModLoaderDetector() {
     }
 
@@ -89,175 +85,9 @@ public final class ModLoaderDetector {
         if (hasBabric(versionDir)) {
             return BABRIC;
         }
-        return detectFromJson(versionDir);
+        return LoaderMetadata.detect(versionDir);
     }
 
-    /**
-     * ★ 从版本 json 里认加载器（Fabric / Forge / NeoForge / Quilt / LiteLoader
-     *   不写标记文件，只能靠 json 里出现的库名 / 主类来判断）。
-     */
-    private static String detectFromJson(File versionDir) {
-        if (versionDir == null || !versionDir.isDirectory()) {
-            return null;
-        }
-        File json = new File(versionDir, versionDir.getName() + ".json");
-        if (!json.isFile()) {
-            // 兜底：有的版本 json 名和目录名不一致，随便认一个 .json
-            File[] fs = versionDir.listFiles();
-            if (fs != null) {
-                for (File f : fs) {
-                    if (f.isFile() && f.getName().endsWith(".json")
-                            && !REGISTRY_FALLBACK_NAME.equals(f.getName())) {
-                        json = f;
-                        break;
-                    }
-                }
-            }
-        }
-        if (!json.isFile()) {
-            return null;
-        }
-        try {
-            // ★★★ 1.6.6 修复：**把目录下所有候选 json 都拼起来判**，不只读第一个。
-            //
-            //   问题（用户反馈「下载安装完没有模组加载器」）：
-            //   ① 各 InstallTask 写入的 json 名不统一 ——
-            //      NeoForge 写 `versions/<versionId>/<versionId>.json`，
-            //      Fabric 由 MinecraftInstallTask 用 name 拼，
-            //      而版本目录名（安装时玩家取的名字）和 versionId 常常不同；
-            //   ② 原来的兜底只 `break` 到**第一个** .json 就停 ——
-            //      目录里如果有 qcl.cfg 之类先被 listFiles 排到前面的文件，
-            //      或者有多份 json，就会拿错那一份去判 ⇒ 认不出加载器
-            //      ⇒ 版本被归到「其他」分类，玩家切到 Fabric/Forge 分类看不到，
-            //      以为「装完没有加载器」。
-            //
-            //   现在：优先用 <目录名>.json；同时**把所有其它 json 也读进来拼一起**，
-            //   任一文件里出现 loader 关键字就算命中（加权计分仍然照旧）。
-            final StringBuilder all = new StringBuilder();
-            try {
-                all.append(new String(Files.readAllBytes(json.toPath()), "UTF-8"));
-            } catch (Throwable ignored) {
-            }
-            final File[] siblings = versionDir.listFiles();
-            if (siblings != null) {
-                for (File f : siblings) {
-                    if (f == null || !f.isFile()) {
-                        continue;
-                    }
-                    if (f.equals(json)) {
-                        continue;                       // 已读过
-                    }
-                    if (!f.getName().endsWith(".json")) {
-                        continue;
-                    }
-                    if (REGISTRY_FALLBACK_NAME.equals(f.getName())) {
-                        continue;                       // 登记表自身，不是版本 json
-                    }
-                    // 单文件上限 8 MB，防止误读超大文件
-                    if (f.length() > 8L * 1024L * 1024L) {
-                        continue;
-                    }
-                    try {
-                        all.append('\n').append(
-                                new String(Files.readAllBytes(f.toPath()), "UTF-8"));
-                    } catch (Throwable ignored) {
-                    }
-                }
-            }
-            String low = all.toString().toLowerCase();
-            // ★★★★★ 2026-10-16 **修「Forge 被认成 Fabric」**（评测视频 48s/51s/54s：
-            //   「安装Forge加载器的整合包会让Forge变成滚木」，实测同一实例在
-            //   「模组检测 · OK · Fabric · 14 个模组」与「· Forge · 16 个模组」之间跳变）。
-            //
-            //   ★ 原实现是**顺序 if-return**，`fabric-loader` 排在 `minecraftforge` **前面**：
-            //     <pre>
-            //       if (low.contains("fabric-loader"))  return FABRIC;    // ← 先命中就返回
-            //       ...
-            //       if (low.contains("minecraftforge")) return FORGE;     // ← 永远轮不到
-            //     </pre>
-            //   Forge 整合包的版本 json 经常**同时**出现 fabric 字样：
-            //     · `inheritsFrom` 指向一个曾装过 Fabric 的父版本；
-            //     · 整合包自带的 `mods` / `libraries` 里塞了 Fabric 系依赖；
-            //     · 打包工具写入了 `fabric-loader` 的残留。
-            //   ⇒ 于是 Forge 被判成 Fabric ⇒ 加载器被"覆盖"、模组数量/图标全错。
-            //
-            //   ★ 修法：改成**加权计分**，证据强的胜出；同分时按
-            //     NeoForge > Forge > Quilt > LiteLoader > Fabric 的优先级
-            //     （Fabric 最弱，因为它的关键字最容易被别的整合包捎带）。
-            //     这样「只有 fabric-loader」仍判 Fabric，而「forge + fabric 混杂」判 Forge。
-            int scFabric = countOf(low, "fabric-loader", "fabricloader", "net.fabricmc");
-            int scQuilt = countOf(low, "quilt-loader", "quiltmc");
-            int scLite = countOf(low, "liteloader", "com.mumfrey.liteloader");
-            int scNeo = countOf(low, "neoforged", "neoforge", "neo-form", "net.neoforged");
-            int scForge = countOf(low, "minecraftforge", "fmlcore", "fmlloader",
-                    "net.minecraftforge", "forgegradle");
-
-            // ★ 关键：Forge / NeoForge 只要**存在**且不弱于 Fabric，就优先判 Forge
-            //   （它们的库名在生产 json 里比 Fabric 更专一，Fabric 更容易是被捎带的）。
-            if (scNeo > 0 && scNeo >= scFabric) {
-                return NEOFORGE;
-            }
-            if (scForge > 0 && scForge >= scFabric) {
-                return FORGE;
-            }
-            if (scQuilt > 0 && scQuilt > scFabric) {
-                return QUILT;
-            }
-            if (scLite > 0) {
-                return LITELOADER;
-            }
-            if (scFabric > 0) {
-                return FABRIC;
-            }
-            // 兜底：分数全为 0 时（关键字被拼写变体绕过）退回原来的包含判断，
-            //       保证绝不比以前更差。
-            if (scNeo > 0 || low.contains("neoforge")) {
-                return NEOFORGE;
-            }
-            if (low.contains("fabric-loader")) {
-                return FABRIC;
-            }
-            if (low.contains("quilt-loader")) {
-                return QUILT;
-            }
-            if (low.contains("liteloader")) {
-                return LITELOADER;
-            }
-            if (low.contains("minecraftforge") || low.contains("fmlcore")
-                    || low.contains("fmlloader")) {
-                return FORGE;
-            }
-        } catch (Exception ignored) {
-        }
-        return null;
-    }
-
-    /** 统计若干关键字在文本里出现的**总次数**（用于加权计分）。 */
-    private static int countOf(String haystack, String... needles) {
-        int n = 0;
-        for (String needle : needles) {
-            int from = 0;
-            while (true) {
-                int idx = haystack.indexOf(needle, from);
-                if (idx < 0) {
-                    break;
-                }
-                n++;
-                from = idx + needle.length();
-            }
-        }
-        return n;
-    }
-
-    /**
-     * ★ 1.2.5：这个版本该显示哪个图标（FCL 同款规则 —— 装了哪个加载器就显示哪个）。
-     *
-     * 供「版本列表 / 主界面下拉 / 版本设置」统一调用，避免各处各写一份导致
-     * 同一个版本在列表和设置页显示两个不同图标（1.2.4 就出过这个 bug）。
-     *
-     * @param versionDir 版本目录
-     * @return 图标资源 id；0 = 没装任何加载器（调用方自己用草方块兜底）
-     */
     /**
      * ★★★ 1.5.0：**是不是远古版本**（用户要求「远古版本 / 归档版本统一使用原石图标」）。
      *
@@ -336,30 +166,19 @@ public final class ModLoaderDetector {
 
     public static int iconRes(File versionDir) {
         try {
-            String loader = detect(versionDir);
-            if (MODLOADER.equals(loader)) {
-                return R.drawable.ic_modloader;
-            }
-            if (BABRIC.equals(loader)) {
-                return R.drawable.ic_babric;
-            }
-            if (FABRIC.equals(loader)) {
-                return R.drawable.ic_fabric;
-            }
-            if (FORGE.equals(loader)) {
-                return R.drawable.ic_forge;
-            }
-            if (NEOFORGE.equals(loader)) {
-                return R.drawable.ic_neoforge;
-            }
-            if (QUILT.equals(loader)) {
-                return R.drawable.ic_quilt;
-            }
-            if (LITELOADER.equals(loader)) {
-                return R.drawable.ic_modloader;
-            }
-        } catch (Throwable ignored) {
+            return iconForLoader(detect(versionDir));
+        } catch (RuntimeException ignored) {
+            return 0;
         }
+    }
+
+    public static int iconForLoader(String loader) {
+        if (MODLOADER.equals(loader) || LITELOADER.equals(loader)) return R.drawable.ic_modloader;
+        if (BABRIC.equals(loader)) return R.drawable.ic_babric;
+        if (FABRIC.equals(loader)) return R.drawable.ic_fabric;
+        if (FORGE.equals(loader)) return R.drawable.ic_forge;
+        if (NEOFORGE.equals(loader)) return R.drawable.ic_neoforge;
+        if (QUILT.equals(loader)) return R.drawable.ic_quilt;
         return 0;
     }
 

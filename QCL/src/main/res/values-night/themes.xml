@@ -41,9 +41,9 @@
     <style name="QCLDialogTheme" parent="Theme.AppCompat.Light.Dialog.Alert">
         <item name="colorAccent">@color/colorAccent</item>
         <item name="android:textColorPrimary">@color/colorPureBlack</item>
-        <item name="android:textColorSecondary">@color/colorLightWhite</item>
+        <item name="android:textColorSecondary">@color/qcl_detail</item>
         <!-- ★ 深色面板：windowBackground 决定 Dialog 卡片底色 -->
-        <item name="android:windowBackground">@color/qcl_dialog_night_bg</item>
+        <item name="android:windowBackground">@drawable/qcl_sheet</item>
         <item name="android:colorBackground">@color/qcl_dialog_night_bg</item>
         <!-- ★ 按钮文字用主题色，避免浅色按钮字在深底上消失 -->
         <item name="android:textColorPrimaryInverse">@color/colorPureBlack</item>
@@ -63,7 +63,7 @@
     <!-- ★ 弹窗菜单文字：夜间用浅色（MenuStyle 在 values/themes.xml） -->
     <style name="MenuTextStyle">
         <item name="android:textColor">@color/colorPureBlack</item>
-        <item name="android:textSize">11sp</item>
+        <item name="android:textSize">13sp</item>
     </style>
 
     <!-- ★ 1.6.6：服务端宿主页专用主题（夜间同款，去全屏）。 -->

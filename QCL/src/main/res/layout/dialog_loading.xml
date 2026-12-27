@@ -4,7 +4,7 @@
     android:padding="20dp"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/qcl_dialog_night_bg">
+    android:background="@drawable/qcl_sheet">
 
     <ProgressBar
         android:layout_gravity="center"

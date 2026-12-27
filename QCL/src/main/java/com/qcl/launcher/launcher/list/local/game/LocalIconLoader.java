@@ -44,13 +44,13 @@ public final class LocalIconLoader {
         if (view == null || path == null || path.isEmpty()) {
             return;
         }
+        view.setTag(path);
         Bitmap cached = MEM.get(path);
         if (cached != null && !cached.isRecycled()) {
             view.setBackground(new BitmapDrawable(view.getResources(), cached));
             return;
         }
         // 记住这一行期望的是哪张图：解码完如果行已经被复用（tag 变了）就不贴，避免贴错
-        view.setTag(path);
         POOL.execute(new Runnable() {
             @Override
             public void run() {

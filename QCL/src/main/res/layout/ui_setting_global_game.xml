@@ -60,7 +60,7 @@
                             android:singleLine="true"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:textColor="@color/colorLightWhite"
+                            android:textColor="@color/qcl_detail"
                             android:textSize="@dimen/text_size_middle"
                             android:id="@+id/java_path_text" />
 
@@ -134,7 +134,7 @@
                             android:layout_height="wrap_content"
                             android:layout_gravity="center"
                             android:singleLine="true"
-                            android:textColor="@color/colorLightWhite"
+                            android:textColor="@color/qcl_detail"
                             android:textSize="@dimen/text_size_small"
                             android:id="@+id/java_8_path"/>
 
@@ -169,7 +169,7 @@
                             android:layout_height="wrap_content"
                             android:layout_gravity="center"
                             android:singleLine="true"
-                            android:textColor="@color/colorLightWhite"
+                            android:textColor="@color/qcl_detail"
                             android:textSize="@dimen/text_size_small"
                             android:id="@+id/java_17_path"/>
 
@@ -204,7 +204,7 @@
                             android:layout_height="wrap_content"
                             android:layout_gravity="center"
                             android:singleLine="true"
-                            android:textColor="@color/colorLightWhite"
+                            android:textColor="@color/qcl_detail"
                             android:textSize="@dimen/text_size_small"
                             android:id="@+id/java_21_path"/>
 
@@ -239,7 +239,7 @@
                             android:layout_height="wrap_content"
                             android:layout_gravity="center"
                             android:singleLine="true"
-                            android:textColor="@color/colorLightWhite"
+                            android:textColor="@color/qcl_detail"
                             android:textSize="@dimen/text_size_small"
                             android:id="@+id/java_25_path"/>
 
@@ -285,7 +285,7 @@
                             android:singleLine="true"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:textColor="@color/colorLightWhite"
+                            android:textColor="@color/qcl_detail"
                             android:textSize="@dimen/text_size_middle"
                             android:id="@+id/game_directory_text" />
 
@@ -798,7 +798,7 @@
                             android:singleLine="true"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:textColor="@color/colorLightWhite"
+                            android:textColor="@color/qcl_detail"
                             android:textSize="@dimen/text_size_middle"
                             android:id="@+id/control_layout" />
 
@@ -817,7 +817,7 @@
                         android:gravity="center"
                         android:text="@string/game_setting_ui_control_layout_manage"
                         android:textSize="@dimen/text_size_middle"
-                        android:textColor="@color/colorAccent"
+                        android:textColor="@color/colorLinkBlue"
                         android:id="@+id/manage_control_layout"
                         android:background="@drawable/launcher_setting_button"/>
 

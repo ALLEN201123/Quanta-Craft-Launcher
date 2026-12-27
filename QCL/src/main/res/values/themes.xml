@@ -33,7 +33,8 @@
     <style name="QCLDialogTheme" parent="Theme.AppCompat.Light.Dialog.Alert">
         <item name="colorAccent">@color/colorAccent</item>
         <item name="android:textColorPrimary">@color/colorPureBlack</item>
-        <item name="android:textColorSecondary">@color/colorLightWhite</item>
+        <item name="android:textColorSecondary">@color/qcl_detail</item>
+        <item name="android:windowBackground">@drawable/qcl_sheet</item>
     </style>
 
     <!-- ★★★ 1.5.0：启动入口专用主题 —— 消除「进主界面之前闪一下白屏」。
@@ -56,7 +57,7 @@
 
     <style name="MenuTextStyle">
         <item name="android:textColor">@color/colorPureBlack</item>
-        <item name="android:textSize">11sp</item>
+        <item name="android:textSize">13sp</item>
     </style>
 
     <!-- ★ 1.6.6：服务端宿主页专用主题。

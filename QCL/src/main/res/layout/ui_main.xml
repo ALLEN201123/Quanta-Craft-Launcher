@@ -8,9 +8,13 @@
 
     <!-- 顶部：所有入口从左到右排列，可左右滑动，避免最左/最右看不到 -->
     <HorizontalScrollView
-        android:background="@color/qcl_gray_translucent_bar"
-        android:scrollbars="none"
-        android:fillViewport="false"
+        android:layout_marginHorizontal="8dp"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/qcl_ink"
+        android:scrollbars="horizontal"
+        android:scrollbarStyle="insideInset"
+        android:fadeScrollbars="false"
+        android:fillViewport="true"
         android:layout_width="match_parent"
         android:layout_height="wrap_content">
 
@@ -26,15 +30,19 @@
 
             <!-- 1. 玩家账户（含头像） -->
             <LinearLayout
-                android:background="@drawable/qcl_button_gray"
+                android:background="@drawable/qcl_rail_item"
                 android:focusable="true"
                 android:clickable="true"
                 android:id="@+id/start_ui_account"
+                android:contentDescription="@string/launcher_scroll_account_name"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:layout_marginEnd="6dp"
-                android:padding="6dp">
+                android:minHeight="50dp"
+                android:minWidth="48dp"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="4dp">
 
                 <RelativeLayout
                     android:layout_gravity="center"
@@ -87,15 +95,19 @@
 
             <!-- 2. 当前版本 -->
             <LinearLayout
-                android:background="@drawable/qcl_button_gray"
+                android:background="@drawable/qcl_rail_item"
                 android:focusable="true"
                 android:id="@+id/start_ui_game_manager"
+                android:contentDescription="@string/qcl_manage"
                 android:clickable="true"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:layout_marginEnd="6dp"
-                android:padding="6dp">
+                android:minHeight="50dp"
+                android:minWidth="48dp"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="4dp">
 
                 <ImageView
                     android:layout_width="26dp"
@@ -106,8 +118,9 @@
 
                 <LinearLayout
                     android:id="@+id/no_version_alert_text"
+                    android:gravity="center_vertical"
                     android:layout_width="wrap_content"
-                    android:layout_height="26dp"
+                    android:layout_height="wrap_content"
                     android:layout_gravity="center"
                     android:orientation="vertical">
 
@@ -135,7 +148,7 @@
                     android:singleLine="true"
                     android:visibility="gone"
                     android:layout_width="wrap_content"
-                    android:layout_height="26dp"
+                    android:layout_height="wrap_content"
                     android:layout_gravity="center"
                     android:gravity="center"
                     android:layout_marginStart="6dp"
@@ -147,27 +160,31 @@
 
             <!-- 3. 版本列表 -->
             <LinearLayout
-                android:background="@drawable/qcl_button_gray"
+                android:background="@drawable/qcl_rail_item"
                 android:focusable="true"
                 android:id="@+id/start_ui_version_list"
+                android:contentDescription="@string/launcher_scroll_version_list"
                 android:clickable="true"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:layout_marginEnd="6dp"
-                android:padding="6dp">
+                android:minHeight="50dp"
+                android:minWidth="48dp"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="4dp">
 
                 <ImageView
                     android:id="@+id/version_list_icon"
                     android:layout_width="26dp"
                     android:layout_height="26dp"
                     android:layout_gravity="center"
-                    android:background="@drawable/ic_qcl_version_list_white"/>
+                    android:background="@drawable/qcl_line_version"/>
 
                 <TextView
                     android:singleLine="true"
                     android:layout_width="wrap_content"
-                    android:layout_height="26dp"
+                    android:layout_height="wrap_content"
                     android:layout_gravity="center"
                     android:gravity="center"
                     android:layout_marginStart="6dp"
@@ -179,27 +196,31 @@
 
             <!-- 4. 下载 -->
             <LinearLayout
-                android:background="@drawable/qcl_button_gray"
+                android:background="@drawable/qcl_rail_item"
                 android:focusable="true"
                 android:id="@+id/start_ui_download"
+                android:contentDescription="@string/launcher_scroll_download"
                 android:clickable="true"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:layout_marginEnd="6dp"
-                android:padding="6dp">
+                android:minHeight="50dp"
+                android:minWidth="48dp"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="4dp">
 
                 <ImageView
                     android:id="@+id/download_icon"
                     android:layout_width="26dp"
                     android:layout_height="26dp"
                     android:layout_gravity="center"
-                    android:background="@drawable/ic_qcl_download_white"/>
+                    android:background="@drawable/qcl_line_download"/>
 
                 <TextView
                     android:singleLine="true"
                     android:layout_width="wrap_content"
-                    android:layout_height="26dp"
+                    android:layout_height="wrap_content"
                     android:layout_gravity="center"
                     android:gravity="center"
                     android:layout_marginStart="6dp"
@@ -217,27 +238,31 @@
 
             <!-- 6. 实验室（★1.4.1 新增：多彩文字 / 种子 / 配方 / 数据包 / 投影工坊） -->
             <LinearLayout
-                android:background="@drawable/qcl_button_gray"
+                android:background="@drawable/qcl_rail_item"
                 android:focusable="true"
                 android:id="@+id/start_ui_lab"
+                android:contentDescription="@string/launcher_scroll_lab"
                 android:clickable="true"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:layout_marginEnd="6dp"
-                android:padding="6dp">
+                android:minHeight="50dp"
+                android:minWidth="48dp"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="4dp">
 
                 <ImageView
                     android:id="@+id/lab_icon"
                     android:layout_width="26dp"
                     android:layout_height="26dp"
                     android:layout_gravity="center"
-                    android:background="@drawable/ic_command_block"/>
+                    android:background="@drawable/qcl_line_lab"/>
 
                 <TextView
                     android:singleLine="true"
                     android:layout_width="wrap_content"
-                    android:layout_height="26dp"
+                    android:layout_height="wrap_content"
                     android:layout_gravity="center"
                     android:gravity="center"
                     android:layout_marginStart="6dp"
@@ -249,27 +274,31 @@
 
             <!-- 7. 多人游戏（沿用原有隐藏状态） -->
             <LinearLayout
-                android:background="@drawable/qcl_button_gray"
+                android:background="@drawable/qcl_rail_item"
                 android:focusable="true"
                 android:id="@+id/start_ui_multi_player"
+                android:contentDescription="@string/launcher_scroll_multi_player"
                 android:clickable="true"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:layout_marginEnd="6dp"
-                android:padding="6dp">
+                android:minHeight="50dp"
+                android:minWidth="48dp"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="4dp">
 
                 <ImageView
                     android:id="@+id/multiplayer_icon"
                     android:layout_gravity="center"
                     android:layout_width="26dp"
                     android:layout_height="26dp"
-                    android:background="@drawable/ic_qcl_multiplayer_white"/>
+                    android:background="@drawable/qcl_line_group"/>
 
                 <TextView
                     android:singleLine="true"
                     android:layout_width="wrap_content"
-                    android:layout_height="26dp"
+                    android:layout_height="wrap_content"
                     android:layout_gravity="center"
                     android:gravity="center"
                     android:layout_marginStart="6dp"
@@ -281,26 +310,86 @@
 
             <!-- 8. 设置 -->
             <LinearLayout
-                android:background="@drawable/qcl_button_gray"
+                android:id="@+id/start_ui_jar_launch"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center"
+                android:minHeight="50dp"
+                android:minWidth="48dp"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="4dp"
+                android:contentDescription="@string/qcl_java"
+                android:background="@drawable/qcl_rail_item"
+                android:clickable="true"
+                android:focusable="true">
+                <ImageView
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:background="@drawable/qcl_line_jar"
+                    android:importantForAccessibility="no" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:singleLine="true"
+                    android:textColor="@color/colorPureWhite"
+                    android:text="@string/qcl_java" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/start_ui_last_log"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center"
+                android:minHeight="50dp"
+                android:minWidth="48dp"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="4dp"
+                android:contentDescription="@string/qcl_logs"
+                android:background="@drawable/qcl_rail_item"
+                android:clickable="true"
+                android:focusable="true">
+                <ImageView
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:background="@drawable/qcl_line_log"
+                    android:importantForAccessibility="no" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:singleLine="true"
+                    android:textColor="@color/colorPureWhite"
+                    android:text="@string/qcl_logs" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:background="@drawable/qcl_rail_item"
                 android:focusable="true"
                 android:id="@+id/start_ui_setting"
+                android:contentDescription="@string/launcher_scroll_setting"
                 android:clickable="true"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
-                android:padding="6dp">
+                android:minHeight="50dp"
+                android:minWidth="48dp"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="4dp">
 
                 <ImageView
                     android:id="@+id/setting_icon"
                     android:layout_gravity="center"
                     android:layout_width="26dp"
                     android:layout_height="26dp"
-                    android:background="@drawable/ic_qcl_setting_white"/>
+                    android:background="@drawable/qcl_line_settings"/>
 
                 <TextView
                     android:singleLine="true"
                     android:layout_width="wrap_content"
-                    android:layout_height="26dp"
+                    android:layout_height="wrap_content"
                     android:layout_gravity="center"
                     android:gravity="center"
                     android:layout_marginStart="6dp"
@@ -331,37 +420,64 @@
 
     </FrameLayout>
 
-    <!-- 底部：启动游戏按钮，屏幕水平居中 -->
-    <RelativeLayout
+    <!-- The two shortcut cells share spare width without affecting the centered launch control. -->
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:paddingBottom="24dp">
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingHorizontal="8dp"
+        android:paddingBottom="10dp">
+
+        <FrameLayout
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content">
+            <TextView
+                android:id="@+id/classic_news_button"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:paddingHorizontal="10dp"
+                android:layout_marginEnd="6dp"
+                android:layout_gravity="end|center_vertical"
+                android:background="@drawable/qcl_back_bar_bg"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textSize="13sp"
+                android:textColor="@color/colorPureWhite"
+                android:text="@string/qcl_announcement" />
+        </FrameLayout>
 
         <LinearLayout
             android:tag="tint_accent_color"
             android:id="@+id/launcher_play_button"
             android:focusable="true"
             android:clickable="true"
-            android:background="@drawable/launcher_button_transparent"
+            android:background="@drawable/qcl_play"
             android:layout_width="200dp"
-            android:layout_height="55dp"
-            android:layout_centerHorizontal="true"
+            android:layout_height="wrap_content"
+            android:minHeight="56dp"
+            android:gravity="center_vertical"
             android:orientation="horizontal">
 
             <LinearLayout
-                android:layout_width="179dp"
-                android:layout_height="match_parent"
-                android:weightSum="2"
-                android:paddingTop="9dp"
-                android:paddingBottom="9dp"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:paddingVertical="6dp"
                 android:orientation="vertical">
 
                 <TextView
                     android:singleLine="true"
-                    android:layout_weight="1"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_gravity="center"
+                    android:ellipsize="end"
+                    android:id="@+id/launch_label"
                     android:text="@string/launcher_button_launch"
                     android:textSize="14sp"
                     android:textColor="@color/colorPureWhite"/>
@@ -371,7 +487,6 @@
                     android:paddingRight="7dp"
                     android:id="@+id/launch_version_text"
                     android:ellipsize="end"
-                    android:layout_weight="1"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_gravity="center"
@@ -388,7 +503,7 @@
                 android:background="@color/colorTransparent"/>
 
             <RelativeLayout
-                android:layout_width="20dp"
+                android:layout_width="48dp"
                 android:layout_height="match_parent">
 
                 <TextView
@@ -412,6 +527,28 @@
 
         </LinearLayout>
 
-    </RelativeLayout>
+        <FrameLayout
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content">
+            <TextView
+                android:id="@+id/classic_tasks_button"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:paddingHorizontal="10dp"
+                android:layout_marginStart="6dp"
+                android:layout_gravity="start|center_vertical"
+                android:background="@drawable/qcl_back_bar_bg"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textSize="13sp"
+                android:textColor="@color/colorPureWhite"
+                android:text="@string/qcl_tasks_short"
+                android:contentDescription="@string/download_manager_title" />
+        </FrameLayout>
+    </LinearLayout>
 
 </LinearLayout>

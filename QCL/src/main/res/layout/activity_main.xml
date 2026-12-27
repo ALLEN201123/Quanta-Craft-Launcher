@@ -2,7 +2,7 @@
 <RelativeLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:animateLayoutChanges="true"
+    android:animateLayoutChanges="false"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
@@ -11,7 +11,7 @@
         android:background="@drawable/ic_background_classic"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:animateLayoutChanges="true"
+        android:animateLayoutChanges="false"
         android:orientation="vertical">
 
         <!-- 顶部标题栏已按用户要求移除（合成台图标 + 「量子方块启动器」标题 + 右侧窗口按钮）。
@@ -203,6 +203,8 @@
          ★ 旧排版：两个 host 保持 GONE，行为和 1.4.9 完全一致。 -->
     <FrameLayout
         android:id="@+id/new_left_nav_host"
+        android:paddingStart="8dp"
+        android:paddingVertical="10dp"
         android:visibility="gone"
         android:layout_width="wrap_content"
         android:layout_height="match_parent"
@@ -238,15 +240,15 @@
         android:layout_height="wrap_content">
 
         <ImageButton
-            android:layout_width="22dp"
-            android:layout_height="22dp"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
             android:scaleType="fitCenter"
             android:id="@+id/back_to_last_ui"
             android:background="@drawable/ic_baseline_arrow_white"/>
 
         <ImageButton
-            android:layout_width="22dp"
-            android:layout_height="22dp"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
             android:layout_marginStart="10dp"
             android:scaleType="fitCenter"
             android:id="@+id/back_to_home"
@@ -265,8 +267,8 @@
             android:textColor="@color/colorPureWhite"/>
 
         <ImageButton
-            android:layout_width="22dp"
-            android:layout_height="22dp"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
             android:layout_marginStart="10dp"
             android:scaleType="fitCenter"
             android:id="@+id/close_current_ui"

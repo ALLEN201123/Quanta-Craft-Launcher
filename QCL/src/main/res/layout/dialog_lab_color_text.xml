@@ -3,7 +3,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:scrollbars="none"
-    android:background="@color/qcl_dialog_night_bg">
+    android:background="@drawable/qcl_sheet">
 
     <LinearLayout
         android:orientation="vertical"
@@ -47,7 +47,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:padding="8dp"
-            android:textColor="@color/colorLightWhite"
+            android:textColor="@color/qcl_detail"
             android:textSize="16sp"
             android:background="@color/colorLightGray"
             android:id="@+id/lab_color_preview"/>
@@ -97,7 +97,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:textSize="11sp"
-            android:textColor="@color/colorAccent"
+            android:textColor="@color/colorLinkBlue"
             android:text="@string/lab_color_hint"/>
 
         <LinearLayout

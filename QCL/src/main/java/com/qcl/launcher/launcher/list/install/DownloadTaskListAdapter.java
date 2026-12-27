@@ -27,6 +27,37 @@ public class DownloadTaskListAdapter extends RecyclerView.Adapter<DownloadTaskLi
 
     /** ★ 1.7.3：每个 bean 在全局 DownloadCenter 里的任务 id（右侧下载面板显示用）。 */
     private final Map<DownloadTaskListBean, Long> centerIds = new HashMap<>();
+    private final java.util.Set<Long> owned = new java.util.HashSet<>();
+    private Runnable cancelGroup;
+    private boolean closed;
+
+    public void setCancelGroup(Runnable owner) {
+        cancelGroup = owner;
+    }
+
+    public void endGroup(boolean success) {
+        closed = true;
+        cancelGroup = null;
+        DownloadCenter center = DownloadCenter.get();
+        for (long id : owned) {
+            if (success) center.complete(id); else center.finish(id);
+        }
+        owned.clear();
+        centerIds.clear();
+    }
+
+    private int indexFor(DownloadTaskListBean incoming) {
+        int exact = list.indexOf(incoming);
+        if (exact >= 0) return exact;
+        int candidate = -1;
+        for (int i=0; i<list.size(); ++i) {
+            DownloadTaskListBean row = list.get(i);
+            if (!row.matches(incoming)) continue;
+            if (candidate >= 0) return -1; // Ambiguous: don't overwrite another file.
+            candidate = i;
+        }
+        return candidate;
+    }
 
     public DownloadTaskListAdapter(Context context) {
         this.context = context;
@@ -48,7 +79,7 @@ public class DownloadTaskListAdapter extends RecyclerView.Adapter<DownloadTaskLi
         DownloadTaskListBean downloadTaskListBean = list.get(position);
         holder.progressBar.setProgress(downloadTaskListBean.progress);
         holder.fileName.setText(downloadTaskListBean.name);
-        if (checkMod || (!downloadTaskListBean.name.equals(context.getString(R.string.dialog_install_assets_check)) && !downloadTaskListBean.name.equals(context.getString(R.string.dialog_install_game_install_forge_build)) && (downloadTaskListBean.path == null || downloadTaskListBean.path.equals("")) && (downloadTaskListBean.url == null || downloadTaskListBean.url.equals("")) && (downloadTaskListBean.sha1 == null || downloadTaskListBean.sha1.equals("")))) {
+        if (checkMod || (!context.getString(R.string.dialog_install_assets_check).equals(downloadTaskListBean.name) && !context.getString(R.string.dialog_install_game_install_forge_build).equals(downloadTaskListBean.name) && (downloadTaskListBean.path == null || downloadTaskListBean.path.equals("")) && (downloadTaskListBean.url == null || downloadTaskListBean.url.equals("")) && (downloadTaskListBean.sha1 == null || downloadTaskListBean.sha1.equals("")))) {
             holder.progressBar.setIndeterminate(true);
         }
         else {
@@ -66,67 +97,36 @@ public class DownloadTaskListAdapter extends RecyclerView.Adapter<DownloadTaskLi
     }
 
     public void addDownloadTask(DownloadTaskListBean bean) {
+        if (closed || bean == null || centerIds.containsKey(bean)) return;
         list.add(bean);
-        this.notifyItemInserted(list.size() - 1);
-        // ★ 1.7.3：镜像到全局下载中心（右侧下载面板显示）
-        try {
-            long cid = DownloadCenter.get().begin(bean.name == null ? "" : bean.name);
-            centerIds.put(bean, cid);
-        } catch (Throwable ignored) {
-        }
+        long id = DownloadCenter.get().begin(bean.name == null ? "" : bean.name, cancelGroup);
+        owned.add(id);
+        centerIds.put(bean, id);
+        notifyItemInserted(list.size() - 1);
     }
 
     public void onProgress(DownloadTaskListBean bean) {
-        for(int i = 0; i < list.size(); ++i) {
-            if ((list.get(i).url.equals(bean.url) && !bean.url.equals("")) || (list.get(i).name.equals(bean.name) && bean.url.equals(""))) {
-                list.set(i, bean);
-                this.notifyItemChanged(i);
-                try {
-                    Long cid = centerIds.get(list.get(i));
-                    if (cid != null) {
-                        DownloadCenter.get().progress(cid, list.get(i).progress, null);
-                    }
-                } catch (Throwable ignored) {
-                }
-            }
-        }
+        if (closed || bean == null) return;
+        int i = indexFor(bean);
+        if (i < 0) return;
+        // Keep the original key. Workers may report a fresh bean for the same target.
+        DownloadTaskListBean original = list.get(i);
+        original.progress = Math.max(0, Math.min(100, bean.progress));
+        Long id = centerIds.get(original);
+        if (id != null) DownloadCenter.get().progress(id, original.progress, null);
+        notifyItemChanged(i);
     }
 
     public void onComplete(DownloadTaskListBean bean) {
-        for(int i = 0; i < list.size(); ++i) {
-            if ((list.get(i).url.equals(bean.url) && !bean.url.equals("")) || (list.get(i).name.equals(bean.name) && bean.url.equals(""))) {
-                try {
-                    Long cid = centerIds.remove(list.get(i));
-                    if (cid != null) {
-                        DownloadCenter.get().complete(cid);
-                    }
-                } catch (Throwable ignored) {
-                }
-                list.remove(i);
-                this.notifyItemRemoved(i);
-            }
-        }
+        if (closed || bean == null) return;
+        int i = indexFor(bean);
+        if (i < 0) return;
+        Long id = centerIds.remove(list.remove(i));
+        if (id != null) DownloadCenter.get().complete(id);
+        notifyItemRemoved(i);
     }
 
-    /** ★ 1.7.3：下载对话框被关掉/取消时，把还挂在下载中心里的任务清掉。 */
-    public void clearFromCenter() {
-        try {
-            for (Long cid : centerIds.values()) {
-                DownloadCenter.get().finish(cid);
-            }
-            centerIds.clear();
-            for (DownloadTaskListBean b : list) {
-                Long cid = centerIds.get(b);
-                if (cid != null) DownloadCenter.get().finish(cid);
-            }
-        } catch (Throwable ignored) {
-        }
-        try {
-            // 兜底：把中心里已完成的条目也收掉
-            DownloadCenter.get().clearAll();
-        } catch (Throwable ignored) {
-        }
-    }
+    public void clearFromCenter() { endGroup(false); }
 
     public static class ViewHolder extends RecyclerView.ViewHolder {
 

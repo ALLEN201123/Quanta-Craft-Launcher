@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:orientation="vertical"
-    android:background="@color/launcher_ui_background"
+    android:background="@drawable/qcl_scene"
     android:padding="12dp"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
@@ -38,7 +38,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:padding="8dp"
-            android:textSize="10sp"
+            android:textSize="11sp"
             android:textIsSelectable="true"
             android:fontFamily="monospace"
             android:textColor="@color/colorPureBlack"/>

@@ -2,7 +2,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:orientation="vertical"
     android:id="@+id/ui_lab"
-    android:background="@color/launcher_ui_background"
+    android:background="@drawable/qcl_scene"
     android:visibility="gone"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
@@ -71,7 +71,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:textSize="@dimen/text_size_middle"
-                            android:textColor="@color/colorAccent"
+                            android:textColor="@color/colorLinkBlue"
                             android:text="@string/lab_card_color_text_sub"/>
 
                     </LinearLayout>
@@ -123,7 +123,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:textSize="@dimen/text_size_middle"
-                            android:textColor="@color/colorAccent"
+                            android:textColor="@color/colorLinkBlue"
                             android:text="@string/lab_card_seed_sub"/>
 
                     </LinearLayout>
@@ -175,7 +175,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:textSize="@dimen/text_size_middle"
-                            android:textColor="@color/colorAccent"
+                            android:textColor="@color/colorLinkBlue"
                             android:text="@string/lab_card_recipe_sub"/>
 
                     </LinearLayout>
@@ -227,7 +227,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:textSize="@dimen/text_size_middle"
-                            android:textColor="@color/colorAccent"
+                            android:textColor="@color/colorLinkBlue"
                             android:text="@string/lab_card_datapack_sub"/>
 
                     </LinearLayout>
@@ -279,7 +279,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:textSize="@dimen/text_size_middle"
-                            android:textColor="@color/colorAccent"
+                            android:textColor="@color/colorLinkBlue"
                             android:text="@string/lab_card_schematic_studio_sub"/>
 
                     </LinearLayout>
@@ -332,7 +332,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:textSize="@dimen/text_size_middle"
-                            android:textColor="@color/colorAccent"
+                            android:textColor="@color/colorLinkBlue"
                             android:text="@string/lab_card_schematic_download_sub"/>
 
                     </LinearLayout>

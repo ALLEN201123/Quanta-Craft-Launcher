@@ -42,10 +42,13 @@ public class RenameVersionDialog extends Dialog implements View.OnClickListener 
     @Override // android.view.View.OnClickListener
     public void onClick(View view) {
         if (view == this.confirm) {
-            if (this.editText.getText().toString().equals("") || this.editText.getText().toString().contains("/")) {
-                Toast.makeText(getContext(), getContext().getString(R.string.dialog_rename_version_alert), 0).show();
+            String next = this.editText.getText().toString();
+            if (next.equals(currentVersion)) {
+                dismiss();
+            } else if (!com.qcl.launcher.utils.file.VersionFiles.validName(next)) {
+                Toast.makeText(getContext(), getContext().getString(R.string.qcl_name_error), 0).show();
             } else {
-                this.onVersionRenameListener.onRename(this.editText.getText().toString());
+                this.onVersionRenameListener.onRename(next);
                 dismiss();
             }
         }

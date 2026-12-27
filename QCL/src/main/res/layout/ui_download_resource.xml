@@ -2,7 +2,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:visibility="gone"
     android:padding="10dp"
-    android:background="@color/launcher_ui_background"
+    android:background="@drawable/qcl_scene"
     android:orientation="vertical"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
@@ -51,7 +51,7 @@
                     android:layout_height="wrap_content"
                     android:singleLine="true"
                     android:textSize="@dimen/text_size_small"
-                    android:textColor="@color/colorAccent"
+                    android:textColor="@color/colorLinkBlue"
                     android:id="@+id/resource_type"/>
 
             </LinearLayout>
@@ -60,7 +60,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:singleLine="true"
-                android:textColor="@color/colorLightWhite"
+                android:textColor="@color/qcl_detail"
                 android:textSize="12sp"
                 android:id="@+id/resource_description"/>
 

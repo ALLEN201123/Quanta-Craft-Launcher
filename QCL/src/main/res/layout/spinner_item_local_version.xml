@@ -2,7 +2,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:orientation="horizontal"
     android:padding="10dp"
-    android:background="@color/qcl_gray_translucent_bar"
+    android:background="@color/qcl_card"
     android:layout_width="wrap_content"
     android:layout_height="match_parent">
 
@@ -24,7 +24,7 @@
             android:singleLine="true"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textColor="@color/colorPureWhite"
+            android:textColor="@color/colorPureBlack"
             android:textSize="@dimen/text_size_middle"
             android:id="@+id/name"/>
 
@@ -33,7 +33,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:textSize="12sp"
-            android:textColor="@color/colorPureWhite"
+            android:textColor="@color/colorPureBlack"
             android:id="@+id/version"/>
 
     </LinearLayout>

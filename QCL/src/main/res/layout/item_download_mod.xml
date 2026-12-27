@@ -57,7 +57,7 @@
                     android:singleLine="true"
                     android:ellipsize="end"
                     android:textSize="@dimen/text_size_small"
-                    android:textColor="@color/colorAccent"
+                    android:textColor="@color/colorLinkBlue"
                     android:id="@+id/mod_categories"/>
                   <!-- ★★★ 2026-10-25（1.5.5）：来源徽标（CurseForge / Modrinth）。
                        照 FCL 的列表：聚合搜索时两站的结果并排显示，必须一眼看出这条来自哪站。 -->
@@ -68,8 +68,8 @@
                         android:layout_height="wrap_content"
                         android:singleLine="true"
                         android:ellipsize="end"
-                        android:textSize="10sp"
-                        android:textColor="@color/colorLightWhite"
+                        android:textSize="11sp"
+                        android:textColor="@color/qcl_detail"
                         android:id="@+id/mod_source"/>
 
             </LinearLayout>
@@ -84,8 +84,8 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:singleLine="true"
-                android:textSize="10sp"
-                android:textColor="@color/colorLightWhite"
+                android:textSize="11sp"
+                android:textColor="@color/qcl_detail"
                 android:id="@+id/mod_introduction"/>
 
         </LinearLayout>
@@ -102,7 +102,7 @@
             android:paddingTop="2dp"
             android:paddingBottom="2dp"
             android:textSize="15sp"
-            android:textColor="@color/colorAccent"
+            android:textColor="@color/colorLinkBlue"
             android:text="☆"/>
 
     </LinearLayout>

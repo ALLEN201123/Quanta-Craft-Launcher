@@ -25,7 +25,6 @@ import com.qcl.launcher.launcher.launch.check.LaunchTools;
 import com.qcl.launcher.launcher.setting.game.PrivateGameSetting;
 import com.qcl.launcher.manifest.AppManifest;
 import com.qcl.launcher.utils.file.DrawableUtils;
-import com.qcl.launcher.utils.file.FileUtils;
 import com.qcl.launcher.utils.gson.GsonUtils;
 import com.tungsten.filepicker.FileBrowser;
 import java.io.File;
@@ -66,14 +65,6 @@ public class GameListAdapter extends BaseAdapter {
         }
     }
 
-    /** ★ 1.2.3：FCL 同款 —— 版本装了哪个加载器就返回哪个的图标 */
-    private Integer loaderIconFor(File versionDir) {
-        // ★ 1.2.5：统一走 ModLoaderDetector.iconRes（单一来源），
-        //   免得列表/设置页各写一份导致同一个版本显示两个图标。
-        int li = ModLoaderDetector.iconRes(versionDir);
-        return li == 0 ? null : li;
-    }
-
     public GameListAdapter(Context context, MainActivity mainActivity, ArrayList<GameListBean> arrayList) {
         this.context = context;
         this.activity = mainActivity;
@@ -92,14 +83,10 @@ public class GameListAdapter extends BaseAdapter {
         LaunchTools.launch(this.context, this.activity, this.activity.launcherSetting.gameFileDirectory + "/versions/" + str, bundle);
     }
 
-    public void refreshCurrentVersion(String str) {
-        for (int i = 0; i < this.list.size(); i++) {
-            System.out.println(str);
-            if (!str.endsWith("/") && this.list.get(i).name.equals(str.substring(str.lastIndexOf("/") + 1))) {
-                this.list.get(i).isSelected = true;
-            } else {
-                this.list.get(i).isSelected = false;
-            }
+    public void refreshCurrentVersion(String selected) {
+        for (GameListBean bean : list) {
+            bean.isSelected = com.qcl.launcher.utils.file.VersionFiles.selected(
+                    activity.launcherSetting.gameFileDirectory, bean.name, selected);
         }
         notifyDataSetChanged();
     }
@@ -141,14 +128,7 @@ public class GameListAdapter extends BaseAdapter {
                 GameListAdapter.this.m438x121fb4fc(i, view3);
             }
         });
-        if ((this.activity.launcherSetting.gameFileDirectory + "/versions/" + this.list.get(i).name).equals(this.activity.publicGameSetting.currentVersion)) {
-            this.list.get(i).isSelected = true;
-        }
-        if (this.list.get(i).isSelected) {
-            viewHolder.radioButton.setChecked(true);
-        } else {
-            viewHolder.radioButton.setChecked(false);
-        }
+        viewHolder.radioButton.setChecked(list.get(i).isSelected);
         viewHolder.radioButton.setOnClickListener(new View.OnClickListener() { // from class: com.qcl.launcher.launcher.list.local.game.GameListAdapter$$ExternalSyntheticLambda5
             @Override // android.view.View.OnClickListener
             public final void onClick(View view3) {
@@ -172,20 +152,13 @@ public class GameListAdapter extends BaseAdapter {
                 }
             });
         }
-        if (!this.list.get(i).iconPath.equals("") && new File(this.list.get(i).iconPath).exists()) {
-            // ★ 1.2.9：改成异步加载 + 缓存（以前是主线程读文件解码，滚动会卡）
-            LocalIconLoader.loadBackground(viewHolder.icon, this.list.get(i).iconPath);
-        } else if (com.qcl.launcher.launcher.download.modloader.ModLoaderDetector
-                .isLegacyVersion(this.list.get(i).name)) {
-            // ★★★ 1.5.0：**远古版本 / 归档版本统一用原石立方体图标**（用户指定）。
-            //   优先级：自定义图标 > 远古版本原石 > 加载器 logo > 草方块。
-            viewHolder.icon.setBackground(this.context.getDrawable(R.drawable.ic_cobble));
-        } else {
-            // ★ 1.2.3：FCL 同款 —— 装了哪个加载器就显示哪个的图标
-            Integer li = loaderIconFor(new File(this.activity.launcherSetting.gameFileDirectory
-                    + "/versions/" + this.list.get(i).name));
-            viewHolder.icon.setBackground(this.context.getDrawable(li != null ? li : R.drawable.ic_grass));
-        }
+        // A recycled row must reject a late icon decode, including cache hits and defaults.
+        GameListBean bean = list.get(i);
+        viewHolder.icon.setTag(null);
+        int icon = ModLoaderDetector.isLegacyVersion(bean.name) ? R.drawable.ic_cobble
+                : ModLoaderDetector.iconForLoader(bean.loader);
+        viewHolder.icon.setBackgroundResource(icon == 0 ? R.drawable.ic_grass : icon);
+        LocalIconLoader.loadBackground(viewHolder.icon, bean.iconPath);
         viewHolder.name.setText(this.list.get(i).name);
         viewHolder.version.setText(this.list.get(i).version);
         viewHolder.startGame.setOnClickListener(new View.OnClickListener() { // from class: com.qcl.launcher.launcher.list.local.game.GameListAdapter$$ExternalSyntheticLambda6
@@ -293,12 +266,10 @@ public class GameListAdapter extends BaseAdapter {
                 String str4 = this.activity.launcherSetting.gameFileDirectory + "/versions/" + this.list.get(i).name + "/qcl.cfg";
                 AlertDialog.Builder builder = new AlertDialog.Builder(this.context);
                 builder.setTitle(this.context.getString(R.string.dialog_delete_version_title));
-                builder.setPositiveButton(this.context.getString(R.string.dialog_delete_version_positive), new DialogInterface.OnClickListener() { // from class: com.qcl.launcher.launcher.list.local.game.GameListAdapter$$ExternalSyntheticLambda0
-                    @Override // android.content.DialogInterface.OnClickListener
-                    public final void onClick(DialogInterface dialogInterface, int i2) {
-                        GameListAdapter.this.m448x97ce1b04(i, dialogInterface, i2);
-                    }
-                });
+                String deleteName = list.get(i).name;
+                String deleteRoot = activity.launcherSetting.gameFileDirectory;
+                builder.setPositiveButton(context.getString(R.string.dialog_delete_version_positive),
+                        (dialog, which) -> activity.uiManager.versionListUI.deleteConfirmed(deleteRoot, deleteName));
                 builder.setNegativeButton(this.context.getString(R.string.dialog_delete_version_negative), new DialogInterface.OnClickListener() { // from class: com.qcl.launcher.launcher.list.local.game.GameListAdapter$$ExternalSyntheticLambda3
                     @Override // android.content.DialogInterface.OnClickListener
                     public final void onClick(DialogInterface dialogInterface, int i2) {
@@ -365,12 +336,11 @@ public class GameListAdapter extends BaseAdapter {
                 }
                 return true;
             case R.id.local_version_menu_rename:
-                new RenameVersionDialog(this.context, this.list.get(i).name, new RenameVersionDialog.OnVersionRenameListener() { // from class: com.qcl.launcher.launcher.list.local.game.GameListAdapter$$ExternalSyntheticLambda10
-                    @Override // com.qcl.launcher.launcher.dialogs.RenameVersionDialog.OnVersionRenameListener
-                    public final void onRename(String str6) {
-                        GameListAdapter.this.m444x54f6e800(i, str6);
-                    }
-                }).show();
+                String original = list.get(i).name;
+                String root = activity.launcherSetting.gameFileDirectory;
+                new RenameVersionDialog(context, original,
+                        name -> activity.uiManager.versionListUI.renameInstance(root, original, name)).show();
+                return true;
             case R.id.local_version_menu_generate_launch_script:
                 return true;
             case R.id.local_version_menu_test_game:
@@ -381,81 +351,7 @@ public class GameListAdapter extends BaseAdapter {
         }
     }
 
-    /* JADX INFO: Access modifiers changed from: package-private */
-    /* renamed from: lambda$getView$4$com-qcl-launcher-launcher-list-local-game-GameListAdapter, reason: not valid java name */
-    public /* synthetic */ void m444x54f6e800(final int i, final String str) {
-        new Thread(new Runnable() { // from class: com.qcl.launcher.launcher.list.local.game.GameListAdapter$$ExternalSyntheticLambda2
-            @Override // java.lang.Runnable
-            public final void run() {
-                GameListAdapter.this.m443x44411b3f(i, str);
-            }
-        }).start();
-    }
-
-    /* JADX INFO: Access modifiers changed from: package-private */
-    /* renamed from: lambda$getView$3$com-qcl-launcher-launcher-list-local-game-GameListAdapter, reason: not valid java name */
-    public /* synthetic */ void m443x44411b3f(int i, String str) {
-        // ★★★★★ 2026-10-16 修「重命名实例后实例消失」（评测视频 33.0s）。
-        //   原实现只改「与旧文件夹同名」的 jar/json，整合包实例的 jar/json 往往不叫文件夹名
-        //   ⇒ 那两行静默失败、但文件夹照样改名 ⇒ 改名后 jar/json 名 ≠ 文件夹名
-        //   ⇒ SettingUtils.getLocalVersionInfo() 的硬性条件不满足 ⇒ 实例不再被列出 = 消失。
-        //   改用 FileUtils.renameVersionDir()：先改目录，再把目录内 jar/json 统一改成新名。
-        String versionsDir = this.activity.launcherSetting.gameFileDirectory + "/versions";
-        FileUtils.renameVersionDir(versionsDir, this.list.get(i).name, str);
-        if (this.list.get(i).isSelected) {
-            this.activity.publicGameSetting.currentVersion = this.activity.launcherSetting.gameFileDirectory + "/versions/" + str;
-            // ★ 1.5.0：切了当前版本后立刻刷新主界面「启动游戏」上方的版本名/图标。
-            //   判空：这 3 处赋值里有的在**构造函数**里，那时 uiManager/mainUI 可能还没就绪。
-            if (this.activity.uiManager != null && this.activity.uiManager.mainUI != null) {
-                this.activity.uiManager.mainUI.refreshCurrentVersionDisplay();
-            }
-            GsonUtils.savePublicGameSetting(this.activity.publicGameSetting, AppManifest.SETTING_DIR + "/public_game_setting.json");
-        }
-        this.activity.uiManager.versionListUI.refreshVersionList();
-    }
-
-    /* JADX INFO: Access modifiers changed from: package-private */
-    /* renamed from: lambda$getView$6$com-qcl-launcher-launcher-list-local-game-GameListAdapter, reason: not valid java name */
-    public /* synthetic */ void m446x76628182() {
-        new Thread(new Runnable() { // from class: com.qcl.launcher.launcher.list.local.game.GameListAdapter$$ExternalSyntheticLambda11
-            @Override // java.lang.Runnable
-            public final void run() {
-                GameListAdapter.this.m445x65acb4c1();
-            }
-        }).start();
-    }
-
-    /* JADX INFO: Access modifiers changed from: package-private */
-    /* renamed from: lambda$getView$5$com-qcl-launcher-launcher-list-local-game-GameListAdapter, reason: not valid java name */
-    public /* synthetic */ void m445x65acb4c1() {
-        this.activity.uiManager.versionListUI.refreshVersionList();
-    }
-
-    /* JADX INFO: Access modifiers changed from: package-private */
-    /* renamed from: lambda$getView$8$com-qcl-launcher-launcher-list-local-game-GameListAdapter, reason: not valid java name */
-    public /* synthetic */ void m448x97ce1b04(final int i, DialogInterface dialogInterface, int i2) {
-        new Thread(new Runnable() { // from class: com.qcl.launcher.launcher.list.local.game.GameListAdapter$$ExternalSyntheticLambda1
-            @Override // java.lang.Runnable
-            public final void run() {
-                GameListAdapter.this.m447x87184e43(i);
-            }
-        }).start();
-    }
-
-    /* JADX INFO: Access modifiers changed from: package-private */
-    /* renamed from: lambda$getView$7$com-qcl-launcher-launcher-list-local-game-GameListAdapter, reason: not valid java name */
-    public /* synthetic */ void m447x87184e43(int i) {
-        FileUtils.deleteDirectory(this.activity.launcherSetting.gameFileDirectory + "/versions/" + this.list.get(i).name);
-        if (this.activity.publicGameSetting.currentVersion.equals(this.activity.launcherSetting.gameFileDirectory + "/versions/" + this.list.get(i).name) && this.list.size() > 1) {
-            this.list.remove(i);
-            this.activity.publicGameSetting.currentVersion = this.activity.launcherSetting.gameFileDirectory + "/versions/" + this.list.get(0).name;
-            // ★ 1.5.0：切了当前版本后立刻刷新主界面「启动游戏」上方的版本名/图标。
-            //   判空：这 3 处赋值里有的在**构造函数**里，那时 uiManager/mainUI 可能还没就绪。
-            if (this.activity.uiManager != null && this.activity.uiManager.mainUI != null) {
-                this.activity.uiManager.mainUI.refreshCurrentVersionDisplay();
-            }
-            GsonUtils.savePublicGameSetting(this.activity.publicGameSetting, AppManifest.SETTING_DIR + "/public_game_setting.json");
-        }
-        this.activity.uiManager.versionListUI.refreshVersionList();
+    private void m446x76628182() {
+        activity.uiManager.versionListUI.refreshVersionList();
     }
 }

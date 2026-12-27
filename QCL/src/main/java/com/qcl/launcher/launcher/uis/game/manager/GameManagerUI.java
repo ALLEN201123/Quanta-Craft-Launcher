@@ -201,22 +201,10 @@ implements View.OnClickListener {
                         return true;
                     }
                     case R.id.manage_rename: {
-                        RenameVersionDialog dialog = new RenameVersionDialog(this.context, this.versionName, name -> new Thread(() -> {
-                            // ★★★★★ 2026-10-16 修「重命名实例后实例消失」（评测视频 33.0s）。
-                            //   原实现只改「与旧文件夹同名」的 jar/json，整合包实例的 jar/json
-                            //   往往不叫文件夹名 ⇒ 静默失败、文件夹照样改名
-                            //   ⇒ SettingUtils.getLocalVersionInfo() 的硬性条件不满足 ⇒ 实例消失。
-                            //   改用 FileUtils.renameVersionDir()：先改目录，再把里面 jar/json 统一改名。
-                            String versionsDir = this.activity.launcherSetting.gameFileDirectory + "/versions";
-                            FileUtils.renameVersionDir(versionsDir, this.versionName, name);
-                            if (this.versionName.equals(this.activity.publicGameSetting.currentVersion.substring(this.activity.publicGameSetting.currentVersion.lastIndexOf("/") + 1))) {
-                                this.activity.publicGameSetting.currentVersion = this.activity.launcherSetting.gameFileDirectory + "/versions/" + name;
-                                GsonUtils.savePublicGameSetting(this.activity.publicGameSetting, AppManifest.SETTING_DIR + "/public_game_setting.json");
-                            }
-                            this.versionName = name;
-                            this.activity.runOnUiThread(() -> this.init());
-                            this.activity.uiManager.versionListUI.refreshVersionList();
-                        }).start());
+                        String original = versionName;
+                        String root = activity.launcherSetting.gameFileDirectory;
+                        RenameVersionDialog dialog = new RenameVersionDialog(context, original,
+                                name -> activity.uiManager.versionListUI.renameInstance(root, original, name));
                         dialog.show();
                         return true;
                     }
@@ -228,21 +216,10 @@ implements View.OnClickListener {
                     case R.id.manage_delete_version: {
                         AlertDialog.Builder deleteAlertBuilder = new AlertDialog.Builder(this.context);
                         deleteAlertBuilder.setTitle((CharSequence)this.context.getString(R.string.dialog_delete_version_title));
-                        deleteAlertBuilder.setPositiveButton((CharSequence)this.context.getString(R.string.dialog_delete_version_positive), (dialogInterface, i) -> new Thread(() -> {
-                            FileUtils.deleteDirectory(this.activity.launcherSetting.gameFileDirectory + "/versions/" + this.versionName);
-                            this.activity.uiManager.versionListUI.refreshVersionList();
-                            if (this.activity.publicGameSetting.currentVersion.equals(this.activity.launcherSetting.gameFileDirectory + "/versions/" + this.versionName) && this.activity.uiManager.versionListUI.gameList.size() > 0) {
-                                this.activity.publicGameSetting.currentVersion = this.activity.launcherSetting.gameFileDirectory + "/versions/" + this.activity.uiManager.versionListUI.gameList.get((int)0).name;
-                                GsonUtils.savePublicGameSetting(this.activity.publicGameSetting, AppManifest.SETTING_DIR + "/public_game_setting.json");
-                            }
-                            this.activity.runOnUiThread(() -> {
-                                this.activity.uiManager.uis = new ArrayList();
-                                this.activity.uiManager.uis.add(this.activity.uiManager.mainUI);
-                                this.activity.uiManager.uis.add(this.activity.uiManager.versionListUI);
-                                this.activity.uiManager.gameManagerUI.onStop();
-                                this.activity.uiManager.versionListUI.onStart();
-                            });
-                        }).start());
+                        String original = versionName;
+                        String root = activity.launcherSetting.gameFileDirectory;
+                        deleteAlertBuilder.setPositiveButton(context.getString(R.string.dialog_delete_version_positive),
+                                (dialog, which) -> activity.uiManager.versionListUI.deleteConfirmed(root, original));
                         deleteAlertBuilder.setNegativeButton((CharSequence)this.context.getString(R.string.dialog_delete_version_negative), (dialogInterface, i) -> {});
                         if (privateGameSetting.gameDirSetting.type == 1) {
                             deleteAlertBuilder.setMessage((CharSequence)this.context.getString(R.string.dialog_delete_version_isolate_msg).replace("%s", this.versionName));
@@ -287,6 +264,22 @@ implements View.OnClickListener {
         bundle.putBoolean("test", true);
         bundle.putString("version", this.activity.launcherSetting.gameFileDirectory + "/versions/" + name);
         LaunchTools.launch(this.context, this.activity, this.activity.launcherSetting.gameFileDirectory + "/versions/" + name, bundle);
+    }
+
+    public void onInstanceChanged(String original, String replacement) {
+        if (!original.equals(versionName)) return;
+        versionPath = null;
+        versionName = replacement;
+        if (replacement == null) {
+            if (activity.uiManager.currentUI == this) {
+                activity.uiManager.switchMainUI(activity.uiManager.versionListUI);
+            }
+            activity.uiManager.removeUIIfExist(this);
+        } else if (activity.uiManager.currentUI == this) {
+            activity.showBarTitle(context.getString(R.string.game_manager_ui_title) + " - " + replacement,
+                    canGoBackToLast(), false);
+            init();
+        }
     }
 
     private void init() {

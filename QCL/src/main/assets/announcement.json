@@ -1,6 +1,43 @@
 {
   "announcements": [
     {
+      "id": 126,
+      "significant": true,
+      "outdated": false,
+      "minVersion": 0,
+      "maxVersion": 2147483647,
+      "specificLang": [],
+      "title": [
+        {
+          "lang": "zh_CN",
+          "text": "手机界面与下载管理 · 1.7.6"
+        },
+        {
+          "lang": "zh_TW",
+          "text": "手機介面與下載管理 · 1.7.6"
+        },
+        {
+          "lang": "en_US",
+          "text": "Mobile UI · 1.7.6"
+        }
+      ],
+      "date": "2026-12-27",
+      "content": [
+        {
+          "lang": "zh_CN",
+          "text": "【QCL 1.7.6】手机界面与下载管理\n\n• 首页分为导航、公告和启动区。矮屏采用双列导航，进入二级页面后让出右侧空间。保留经典布局、自定义壁纸和主题色。\n• 调整日夜配色、版本列表、设置、弹窗和按钮状态。修复返回栈重复、空栈、失效实例路径和部分第三方账号服务器已移除时的异常。\n• 修复下载进度丢失、取消时误操作其他任务组、旧界面监听残留。新版首页长按下载可重新打开任务面板；经典布局恢复进度弹窗。\n• 实例重命名只处理同名启动文件，保留额外 JSON、JAR 和存档；失败不切换到不存在的实例。修复快速切换目录时的旧列表回写。\n• 按实际启动配置识别加载器，不因整合包的额外 Fabric 描述误把 Forge 标成 Fabric；小屏下载筛选可滑动，不遮挡搜索框。\n• 经典排版保留中央 3D 账号人物及底部版本选择，新增公告和下载任务入口，调整顶部导航与大字布局。\n• 保留 1.7.5 的 ESC、背包和双指挖掘视角修复。"
+        },
+        {
+          "lang": "zh_TW",
+          "text": "【QCL 1.7.6】手機介面與下載管理\n\n• 首頁分為導覽、公告與啟動區。矮螢幕使用雙欄導覽，進入子頁時釋放右側空間。保留經典版面、自訂桌布與主題色。\n• 調整日夜配色、版本清單、設定與對話框。修正返回紀錄、失效實例路徑與第三方帳號伺服器移除時的異常。\n• 修正下載進度、取消時誤動其他工作群組以及舊頁面監聽殘留。長按下載可重開工作面板；經典版面恢復進度對話框。\n• 重新命名實例不影響額外 JSON、JAR 或存檔；修正失敗後選擇錯誤和快速切換目錄時的過時清單。\n• 依啟動設定辨識載入器；小螢幕的下載篩選可以滑動，不會擠掉搜尋欄。\n• 經典版面保留中央 3D 角色與版本選擇，加入公告與下載工作入口，並調整大字顯示。\n• 保留 1.7.5 的 ESC、背包及雙指挖掘視角修正。"
+        },
+        {
+          "lang": "en_US",
+          "text": "QCL 1.7.6 — Mobile UI & downloads\n\n• A responsive launcher home, compact two-column navigation on short displays, wider secondary pages, and refreshed light and dark surfaces. Classic mode, wallpapers and custom accents remain available.\n• Fixed repeated history entries, empty back stacks, missing instance folders and missing third-party account servers.\n• Download progress follows the original task. Cancel affects its own group, not another download. Long-press Downloads to reopen the panel. Classic mode shows a progress dialog.\n• Renaming an instance preserves its extra JSON, JAR and save files. Failed renames do not change selection, and stale folder scans are discarded.\n• Loader detection follows the launch configuration, not unrelated pack files. Scrolling filters keep search visible on small displays.\n• Classic home keeps its center 3D account character and version picker, with updated navigation and shortcuts to announcements and downloads.\n• Includes the 1.7.5 camera and multitouch fixes."
+        }
+      ]
+    },
+    {
       "id": 125,
       "significant": true,
       "outdated": false,

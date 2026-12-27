@@ -1,319 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- ★★★ 1.5.0 新排版：**左侧常驻导航条**（从 ui_main_new.xml 抽出，提到 activity_main 顶层）。
-
-     ★ 为什么要抽出来：用户要求「整体对照 FCL」—— FCL 的 left_menu 是**常驻**的，
-       切到版本列表 / 下载 / 设置等二级页面时它**不消失**，玩家可以随时横跳。
-       所以它不能再留在 ui_main_new.xml 里（那个随主界面一起被 onStop 隐藏）。
-
-     ★★★ 本布局**只在新排版下 inflate**（旧排版完全不动）。
-     ★ 全部入口**只留图标**（用户：「全屋只留图标」，含版本设置也去文字）。
-     ★★★ 1.5.0：加一层**半透明底板**（qcl_nav_panel_bg，昼夜成对翻转）。
-       原先是全透明（qcl_gray_translucent_bar = #00000000），图标直接浮在动态壁纸上：
-       夜间壁纸暗 → 白图标清晰；**日间壁纸亮 → 白图标 + 深色文字全糊**（用户实测指出）。
-       现在日间是浅灰板、夜间是深色板，两种模式下图标/文字都始终清晰。 -->
-<!-- ★★★★★ 2026-10-16 用户要求「不准加滚度这个东西」⇒ 本栏**不使用 ScrollView**，
-     改为纯自适应：内层容器 match_parent + 每个按钮 layout_weight 等分高度。
-     屏幕高则按钮高、屏幕矮则按钮自动压扁，**既不溢出也不需要滚动**。 -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/new_left_nav"
-    android:background="@color/qcl_nav_panel_bg"
-    android:orientation="vertical"
-    android:layout_width="wrap_content"
-    android:layout_height="match_parent">
-
-    <LinearLayout
-        android:orientation="vertical"
-        android:paddingLeft="6dp"
-        android:paddingRight="6dp"
-        android:paddingTop="6dp"
-        android:paddingBottom="6dp"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:gravity="center_vertical">
-
-        <!-- ★★★ 1.5.0：**主界面（首页）按钮** —— 点一下**直接回到主界面**。
-             （用户要求：放在左栏**最上方**，与 FCL 的 left_menu 完全一致 —— FCL 的 home 就是第一项。
-              图标取自图标库 ic_baseline_home_white）
-             ★ 与最底部的「返回」（start_ui_home）区分开：
-                 · 本按钮 = 一步回主界面（清空页面栈，照 MainActivity.backToHome）
-                 · 返回按钮 = 出栈退一层（照 FCL 的 uiManager.onBackPressed 语义） -->
-        <LinearLayout
-            android:background="@drawable/qcl_button_gray"
-            android:focusable="true"
-            android:clickable="true"
-            android:id="@+id/start_ui_home_page"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:orientation="horizontal"
-            android:gravity="center"
-            android:padding="@dimen/qcl_nav_pad">
-
-            <ImageView
-                android:id="@+id/home_page_icon"
-                android:layout_gravity="center"
-                android:layout_width="@dimen/qcl_nav_icon"
-                android:layout_height="@dimen/qcl_nav_icon"
-                android:background="@drawable/ic_baseline_home_white"/>
-
-        </LinearLayout>
-
-        <!-- 1. 当前版本（纯图标；图标=**当前版本自己的图标**，草方块兜底，随加载器自动切换）
-             点击 → 进版本设置。
-             ★ current_version_icon / no_version_alert_text / current_version_name_text
-               三个 id 全部保留（MainUI 按 id 找控件并控制显隐），只是不再显示文字。 -->
-        <LinearLayout
-            android:background="@drawable/qcl_button_gray"
-            android:focusable="true"
-            android:id="@+id/start_ui_game_manager"
-            android:clickable="true"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:orientation="horizontal"
-            android:gravity="center"
-            android:padding="@dimen/qcl_nav_pad">
-
-            <ImageView
-                android:layout_width="@dimen/qcl_nav_icon"
-                android:layout_height="@dimen/qcl_nav_icon"
-                android:layout_gravity="center"
-                android:id="@+id/current_version_icon"
-                android:background="@drawable/ic_qcl_version_setting_white"/>
-
-            <LinearLayout
-                android:id="@+id/no_version_alert_text"
-                android:visibility="gone"
-                android:layout_width="wrap_content"
-                android:layout_height="26dp"
-                android:layout_gravity="center"
-                android:orientation="vertical">
-
-                <TextView
-                    android:singleLine="true"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="@string/launcher_scroll_game_manager"
-                    android:textColor="@color/colorPureWhite"
-                    android:textSize="@dimen/text_size_middle"/>
-
-                <TextView
-                    android:singleLine="true"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="@string/launcher_scroll_game_none"
-                    android:textColor="@color/colorLightWhite"
-                    android:textSize="@dimen/text_size_small"/>
-
-            </LinearLayout>
-
-            <TextView
-                android:singleLine="true"
-                android:visibility="gone"
-                android:layout_width="wrap_content"
-                android:layout_height="26dp"
-                android:layout_gravity="center"
-                android:gravity="center"
-                android:layout_marginStart="6dp"
-                android:id="@+id/current_version_name_text"
-                android:textColor="@color/colorPureWhite"
-                android:textSize="@dimen/text_size_middle"/>
-
-        </LinearLayout>
-
-        <!-- 3. 版本列表（纯图标） -->
-        <LinearLayout
-            android:background="@drawable/qcl_button_gray"
-            android:focusable="true"
-            android:id="@+id/start_ui_version_list"
-            android:clickable="true"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:orientation="horizontal"
-            android:gravity="center"
-            android:padding="@dimen/qcl_nav_pad">
-
-            <ImageView
-                android:id="@+id/version_list_icon"
-                android:layout_width="@dimen/qcl_nav_icon"
-                android:layout_height="@dimen/qcl_nav_icon"
-                android:layout_gravity="center"
-                android:background="@drawable/ic_qcl_version_list_white"/>
-
-        </LinearLayout>
-
-        <!-- 4. 下载（纯图标） -->
-        <LinearLayout
-            android:background="@drawable/qcl_button_gray"
-            android:focusable="true"
-            android:id="@+id/start_ui_download"
-            android:clickable="true"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:orientation="horizontal"
-            android:gravity="center"
-            android:padding="@dimen/qcl_nav_pad">
-
-            <ImageView
-                android:id="@+id/download_icon"
-                android:layout_width="@dimen/qcl_nav_icon"
-                android:layout_height="@dimen/qcl_nav_icon"
-                android:layout_gravity="center"
-                android:background="@drawable/ic_qcl_download_white"/>
-
-        </LinearLayout>
-
-        <!-- 6. 实验室（纯图标；图标=图标库「工具箱」，白标） -->
-        <LinearLayout
-            android:background="@drawable/qcl_button_gray"
-            android:focusable="true"
-            android:id="@+id/start_ui_lab"
-            android:clickable="true"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:orientation="horizontal"
-            android:gravity="center"
-            android:padding="@dimen/qcl_nav_pad">
-
-            <ImageView
-                android:id="@+id/lab_icon"
-                android:layout_width="@dimen/qcl_nav_icon"
-                android:layout_height="@dimen/qcl_nav_icon"
-                android:layout_gravity="center"
-                android:background="@drawable/ic_qcl_lab_white"/>
-
-        </LinearLayout>
-
-        <!-- ★ 1.5.2 新增：JAR 启动（FCL 那种独立功能，选一个 jar 用内置 Java 跑，不是「启动游戏」） -->
-        <LinearLayout
-            android:background="@drawable/qcl_button_gray"
-            android:focusable="true"
-            android:id="@+id/start_ui_jar_launch"
-            android:clickable="true"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:orientation="horizontal"
-            android:gravity="center"
-            android:padding="@dimen/qcl_nav_pad">
-
-            <ImageView
-                android:id="@+id/jar_launch_icon"
-                android:layout_gravity="center"
-                android:layout_width="@dimen/qcl_nav_icon"
-                android:layout_height="@dimen/qcl_nav_icon"
-                android:background="@drawable/ic_qcl_jar_white"/>
-
-        </LinearLayout>
-
-        <!--
-          ★★★★★ 1.5.8 新增：查看上次启动日志。
-
-          为什么加它：玩家反馈「崩了之后连崩溃弹窗都不给我弹出来 —— 就是在
-          游戏启动中的等待界面就崩了」。那种早期死亡：
-            · LaunchLogWindow 的浮窗跟着活动一起没了
-            · 崩溃弹窗要等游戏把堆栈写进 crash-reports/ 才弹，而这种
-              「还没到写崩溃报告那一步」的死亡根本没有报告
-          所以只能让玩家自己去看日志文件（<外部files>/debug/pojav_latest_log.txt）。
-        -->
-        <LinearLayout
-            android:background="@drawable/qcl_button_gray"
-            android:focusable="true"
-            android:id="@+id/start_ui_last_log"
-            android:clickable="true"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:orientation="horizontal"
-            android:gravity="center"
-            android:padding="@dimen/qcl_nav_pad">
-
-            <ImageView
-                android:id="@+id/last_log_icon"
-                android:layout_gravity="center"
-                android:layout_width="@dimen/qcl_nav_icon"
-                android:layout_height="@dimen/qcl_nav_icon"
-                android:background="@drawable/ic_qcl_last_log_white"/>
-
-        </LinearLayout>
-
-        <!-- 7. 多人游戏（纯图标） -->
-        <LinearLayout
-            android:background="@drawable/qcl_button_gray"
-            android:focusable="true"
-            android:id="@+id/start_ui_multi_player"
-            android:clickable="true"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:orientation="horizontal"
-            android:gravity="center"
-            android:padding="@dimen/qcl_nav_pad">
-
-            <ImageView
-                android:id="@+id/multiplayer_icon"
-                android:layout_gravity="center"
-                android:layout_width="@dimen/qcl_nav_icon"
-                android:layout_height="@dimen/qcl_nav_icon"
-                android:background="@drawable/ic_qcl_multiplayer_white"/>
-
-        </LinearLayout>
-
-        
-
-        <!-- 8. 设置（纯图标） -->
-        <LinearLayout
-            android:background="@drawable/qcl_button_gray"
-            android:focusable="true"
-            android:id="@+id/start_ui_setting"
-            android:clickable="true"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:orientation="horizontal"
-            android:gravity="center"
-            android:padding="@dimen/qcl_nav_pad">
-
-            <ImageView
-                android:id="@+id/setting_icon"
-                android:layout_gravity="center"
-                android:layout_width="@dimen/qcl_nav_icon"
-                android:layout_height="@dimen/qcl_nav_icon"
-                android:background="@drawable/ic_qcl_setting_white"/>
-
-        </LinearLayout>
-
-        <!-- ★ 1.5.0（照 FCL 左侧导航最底部的 back 按钮）：
-             「返回上一层」—— **层级式返回**，不是一键回主页。
-             进版本列表 → 点某个模组 → 再进详情 → 不想下了 → 点它退一层，
-             再点再退一层，一直退到主界面（对应 MainActivity.backToLastUI()）。 -->
-        <LinearLayout
-            android:background="@drawable/qcl_button_gray"
-            android:focusable="true"
-            android:clickable="true"
-            android:id="@+id/start_ui_home"
-            android:layout_marginTop="6dp"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:orientation="horizontal"
-            android:gravity="center"
-            android:padding="@dimen/qcl_nav_pad">
-
-            <ImageView
-                android:id="@+id/home_icon"
-                android:layout_gravity="center"
-                android:layout_width="@dimen/qcl_nav_icon"
-                android:layout_height="@dimen/qcl_nav_icon"
-                android:background="@drawable/ic_baseline_arrow_white"/>
-
-        </LinearLayout>
-
+<com.qcl.launcher.utils.ui.QclRail xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="wrap_content" android:layout_height="match_parent" android:id="@+id/new_left_nav" android:background="@drawable/qcl_ink">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:id="@+id/start_ui_home_page" android:orientation="horizontal" android:gravity="center" android:contentDescription="@string/qcl_home" android:background="@drawable/qcl_rail_item" android:clickable="true" android:focusable="true">
+        <ImageView android:id="@+id/home_page_icon" android:layout_gravity="center" android:layout_width="@dimen/qcl_nav_icon" android:layout_height="@dimen/qcl_nav_icon" android:background="@drawable/qcl_line_home" android:importantForAccessibility="no" />
     </LinearLayout>
-
-</LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:id="@+id/start_ui_game_manager" android:orientation="horizontal" android:gravity="center" android:contentDescription="@string/qcl_manage" android:background="@drawable/qcl_rail_item" android:clickable="true" android:focusable="true">
+        <ImageView android:layout_width="@dimen/qcl_nav_icon" android:layout_height="@dimen/qcl_nav_icon" android:layout_gravity="center" android:id="@+id/current_version_icon" android:background="@drawable/qcl_line_box" android:importantForAccessibility="no" />
+        <LinearLayout android:id="@+id/no_version_alert_text" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="26dp" android:layout_gravity="center" android:orientation="vertical">
+            <TextView android:singleLine="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="@string/launcher_scroll_game_manager" android:textColor="@color/colorPureWhite" android:textSize="@dimen/text_size_middle" />
+            <TextView android:singleLine="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="@string/launcher_scroll_game_none" android:textColor="@color/colorLightWhite" android:textSize="@dimen/text_size_small" />
+        </LinearLayout>
+        <TextView android:singleLine="true" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="26dp" android:layout_gravity="center" android:gravity="center" android:layout_marginStart="6dp" android:id="@+id/current_version_name_text" android:textColor="@color/colorPureWhite" android:textSize="@dimen/text_size_middle" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:id="@+id/start_ui_version_list" android:orientation="horizontal" android:gravity="center" android:contentDescription="@string/launcher_scroll_version_list" android:background="@drawable/qcl_rail_item" android:clickable="true" android:focusable="true">
+        <ImageView android:id="@+id/version_list_icon" android:layout_width="@dimen/qcl_nav_icon" android:layout_height="@dimen/qcl_nav_icon" android:layout_gravity="center" android:background="@drawable/qcl_line_version" android:importantForAccessibility="no" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:id="@+id/start_ui_download" android:orientation="horizontal" android:gravity="center" android:contentDescription="@string/launcher_scroll_download" android:background="@drawable/qcl_rail_item" android:clickable="true" android:focusable="true">
+        <ImageView android:id="@+id/download_icon" android:layout_width="@dimen/qcl_nav_icon" android:layout_height="@dimen/qcl_nav_icon" android:layout_gravity="center" android:background="@drawable/qcl_line_download" android:importantForAccessibility="no" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:id="@+id/start_ui_lab" android:orientation="horizontal" android:gravity="center" android:contentDescription="@string/launcher_scroll_lab" android:background="@drawable/qcl_rail_item" android:clickable="true" android:focusable="true">
+        <ImageView android:id="@+id/lab_icon" android:layout_width="@dimen/qcl_nav_icon" android:layout_height="@dimen/qcl_nav_icon" android:layout_gravity="center" android:background="@drawable/qcl_line_lab" android:importantForAccessibility="no" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:id="@+id/start_ui_jar_launch" android:orientation="horizontal" android:gravity="center" android:contentDescription="@string/qcl_java" android:background="@drawable/qcl_rail_item" android:clickable="true" android:focusable="true">
+        <ImageView android:id="@+id/jar_launch_icon" android:layout_gravity="center" android:layout_width="@dimen/qcl_nav_icon" android:layout_height="@dimen/qcl_nav_icon" android:background="@drawable/qcl_line_jar" android:importantForAccessibility="no" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:id="@+id/start_ui_last_log" android:orientation="horizontal" android:gravity="center" android:contentDescription="@string/qcl_logs" android:background="@drawable/qcl_rail_item" android:clickable="true" android:focusable="true">
+        <ImageView android:id="@+id/last_log_icon" android:layout_gravity="center" android:layout_width="@dimen/qcl_nav_icon" android:layout_height="@dimen/qcl_nav_icon" android:background="@drawable/qcl_line_log" android:importantForAccessibility="no" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:id="@+id/start_ui_multi_player" android:orientation="horizontal" android:gravity="center" android:contentDescription="@string/launcher_scroll_multi_player" android:background="@drawable/qcl_rail_item" android:clickable="true" android:focusable="true">
+        <ImageView android:id="@+id/multiplayer_icon" android:layout_gravity="center" android:layout_width="@dimen/qcl_nav_icon" android:layout_height="@dimen/qcl_nav_icon" android:background="@drawable/qcl_line_group" android:importantForAccessibility="no" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:id="@+id/start_ui_setting" android:orientation="horizontal" android:gravity="center" android:contentDescription="@string/launcher_scroll_setting" android:background="@drawable/qcl_rail_item" android:clickable="true" android:focusable="true">
+        <ImageView android:id="@+id/setting_icon" android:layout_gravity="center" android:layout_width="@dimen/qcl_nav_icon" android:layout_height="@dimen/qcl_nav_icon" android:background="@drawable/qcl_line_settings" android:importantForAccessibility="no" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:id="@+id/start_ui_home" android:orientation="horizontal" android:gravity="center" android:contentDescription="@string/qcl_back" android:background="@drawable/qcl_rail_item" android:clickable="true" android:focusable="true">
+        <ImageView android:id="@+id/home_icon" android:layout_gravity="center" android:layout_width="@dimen/qcl_nav_icon" android:layout_height="@dimen/qcl_nav_icon" android:background="@drawable/qcl_line_back" android:importantForAccessibility="no" />
+    </LinearLayout>
+</com.qcl.launcher.utils.ui.QclRail>
