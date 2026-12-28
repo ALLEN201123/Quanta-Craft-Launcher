@@ -150,6 +150,5 @@ Third-party components and their licenses are listed in [`THIRD_PARTY_NOTICES.md
 
 ## ⚠️ Disclaimer
 
-- This project **does not include Minecraft game files or assets**. A genuine account (or self-created offline account) is required.
 - QCL is an independent third-party project, not affiliated with, endorsed by, or authorized by Mojang Studios or Microsoft.
 - Multiplayer (Terracotta) is restricted to mainland China.
