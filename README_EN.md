@@ -2,6 +2,10 @@
     <img width="88" src="icon.png"></img>
 </div>
 
+> **📦 This project is archived** (QCL 1, final version 1.7.6).
+> Development continues in the second generation: [**QCL2 · Quanta Craft Launcher 2**](https://github.com/ALLEN201123/QCL2).
+> QCL2 includes a "migrate from QCL 1" tool that brings over game versions, saves and resources; this repository and its Releases remain available for reference.
+
 <h1 align="center">QCL · Quanta Craft Launcher</h1>
 <h3 align="center">An Android launcher for Minecraft: Java Edition</h3>
 

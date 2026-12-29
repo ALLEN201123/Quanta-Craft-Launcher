@@ -2,6 +2,10 @@
     <img width="88" src="icon.png"></img>
 </div>
 
+> **📦 本项目已归档**（一代 QCL，1.7.6 为最后版本）。
+> 后续开发请前往二代：[**QCL2 · Quanta Craft Launcher 2**](https://github.com/ALLEN201123/QCL2)。
+> 二代内置「从一代迁移」，可继承一代的游戏版本、存档与资源；本仓库代码与 Releases 保留仅供查阅。
+
 <h1 align="center">QCL · Quanta Craft Launcher</h1>
 <h3 align="center">量子方块启动器 — Android 上的 Minecraft: Java Edition 启动器</h3>
 
